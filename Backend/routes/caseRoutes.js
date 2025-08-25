@@ -1,4 +1,3 @@
-// caseRoutes.js (updated)
 const express = require('express');
 const router = express.Router();
 const Case = require('../models/Case');
@@ -10,6 +9,7 @@ const fs = require('fs');
 const mongoose = require('mongoose');
 const authMiddleware = require('../middleware/auth');
 const nodemailer = require('nodemailer');
+const Log = require('../models/Log');
 
 // Middleware to ensure JSON response
 router.use((req, res, next) => {
@@ -88,7 +88,7 @@ const upload = multer({
   },
 });
 
-// Valid Statuses
+// Valid Statuses (aligned with Case model)
 const validStatuses = [
   'New',
   'Pending',
@@ -100,6 +100,552 @@ const validStatuses = [
   'Served',
 ];
 
+// GET /statuses - Fetch valid case statuses
+router.get('/statuses', authMiddleware, async (req, res) => {
+  try {
+    console.log('📥 [GetValidStatuses] Request:', {
+      userId: req.user.id,
+      timestamp: new Date().toISOString(),
+    });
+    res.status(200).json({ statuses: validStatuses });
+  } catch (err) {
+    sendError(res, 'Failed to fetch valid statuses', err);
+  }
+});
+
+// POST /:id/close - Close a case
+router.post(
+  '/:id/close',
+  authMiddleware,
+  upload.fields([
+    { name: 'abstract', maxCount: 1 },
+    { name: 'investigativeReport', maxCount: 1 },
+  ]),
+  async (req, res) => {
+    try {
+      console.log('📥 [CloseCase] Request:', {
+        caseId: req.params.id,
+        body: req.body,
+        files: req.files,
+        userId: req.user.id,
+        timestamp: new Date().toISOString(),
+      });
+
+      const { id } = req.params;
+      const { modeOfTrial, status, documentType } = req.body;
+      const userId = req.user.id;
+
+      // Validate case ID
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        console.warn('⚠️ [CloseCase] Invalid case ID:', id);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid case ID: ${id}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Invalid case ID' });
+      }
+
+      // Validate inputs
+      if (!modeOfTrial || !['Court Martial Trial', "Co's Trial"].includes(modeOfTrial)) {
+        console.warn('⚠️ [CloseCase] Invalid or missing modeOfTrial:', modeOfTrial);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid or missing modeOfTrial: ${modeOfTrial}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Valid modeOfTrial is required' });
+      }
+
+      if (!documentType || !['Abstract of Evidence', 'Investigative Report'].includes(documentType)) {
+        console.warn('⚠️ [CloseCase] Invalid or missing documentType:', documentType);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid or missing documentType: ${documentType}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Valid documentType is required' });
+      }
+
+      // Validate status
+      if (status !== 'Case Closed') {
+        console.warn('⚠️ [CloseCase] Invalid status:', status);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid status: ${status}. Must be Case Closed`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Status must be Case Closed' });
+      }
+
+      const file = req.files[documentType === 'Abstract of Evidence' ? 'abstract' : 'investigativeReport']?.[0];
+      if (!file) {
+        console.warn('⚠️ [CloseCase] No file uploaded for:', documentType);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `No file uploaded for ${documentType}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: `Please upload the ${documentType}` });
+      }
+
+      // Find case
+      const caseDoc = await Case.findById(id);
+      if (!caseDoc) {
+        console.warn('⚠️ [CloseCase] Case not found:', id);
+        await Log.create({
+          type: 'NOT_FOUND',
+          message: `Case not found: ${id}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(404).json({ message: 'Case not found' });
+      }
+
+      // Authorization check: Verify user is in investigationTeam
+      const team = await Team.findById(caseDoc.investigationTeam);
+      if (!team) {
+        console.warn('⚠️ [CloseCase] Team not found:', caseDoc.investigationTeam);
+        await Log.create({
+          type: 'NOT_FOUND',
+          message: `Investigation team not found: ${caseDoc.investigationTeam}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(404).json({ message: 'Investigation team not found' });
+      }
+
+      const isAuthorized =
+        team.teamIC?.toString() === userId ||
+        team.members.some((m) => m.toString() === userId);
+      if (!isAuthorized) {
+        console.warn('⚠️ [CloseCase] Unauthorized user:', { userId, caseId: caseDoc.caseId });
+        await Log.create({
+          type: 'AUTH_ERROR',
+          message: `Unauthorized attempt to close case ${caseDoc.caseId}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(403).json({ message: 'Not authorized to close this case' });
+      }
+
+      // Check if case is in Served status and orderDateTime is reached
+      if (caseDoc.status !== 'Served') {
+        console.warn('⚠️ [CloseCase] Case not in Served status:', {
+          caseId: caseDoc.caseId,
+          status: caseDoc.status,
+        });
+        return res.status(400).json({
+          message: 'Case must be in Served status to be closed',
+          currentStatus: caseDoc.status,
+        });
+      }
+
+      if (!caseDoc.orderDateTime || new Date() < new Date(caseDoc.orderDateTime)) {
+        console.warn('⚠️ [CloseCase] Order date/time not reached:', {
+          caseId: caseDoc.caseId,
+          orderDateTime: caseDoc.orderDateTime,
+        });
+        return res.status(400).json({
+          message: 'Cannot close case before order date/time is reached',
+          orderDateTime: caseDoc.orderDateTime,
+        });
+      }
+
+      // Prepare attachment
+      const baseUrl = process.env.BASE_URL || 'http://localhost:5000';
+      const attachment = {
+        fileName: file.originalname,
+        fileUrl: `${baseUrl}/Uploads/attachments/${file.filename}`,
+        fileType: file.mimetype.split('/').pop(),
+        uploadedBy: userId,
+        uploadedAt: new Date(),
+      };
+
+      // Update case
+      caseDoc.status = 'Case Closed';
+      caseDoc.modeOfTrial = modeOfTrial;
+      caseDoc.attachments.push(attachment);
+      caseDoc.closedBy = userId;
+      caseDoc.closedAt = new Date();
+
+      await caseDoc.save({ validateBeforeSave: false });
+
+      // Log action in Investigator model
+      try {
+        await Investigator.findOneAndUpdate(
+          { _id: userId },
+          { $push: { actions: { caseId: id, action: 'close-case', timestamp: new Date() } } },
+          { new: true }
+        );
+        console.log('📝 [CloseCase] Action logged in Investigator model:', {
+          userId,
+          caseId: caseDoc.caseId,
+          action: 'close-case',
+        });
+      } catch (err) {
+        console.warn('⚠️ [CloseCase] Failed to log action:', err.message);
+      }
+
+      // Populate response
+      await caseDoc.populate([
+        { path: 'investigationTeam', select: 'teamName' },
+        { path: 'closedBy', select: 'name' },
+        { path: 'servedBy', select: 'name' },
+        { path: 'comments.createdBy', select: 'name' },
+      ]);
+
+      console.log('✅ [CloseCase] Case closed:', {
+        caseId: caseDoc.caseId,
+        modeOfTrial,
+        documentType,
+        attachment: attachment.fileName,
+        closedBy: userId,
+        status: caseDoc.status,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Emit Socket.IO event
+      const io = req.app.get('io');
+      if (io) {
+        io.emit('caseUpdated');
+        console.log('📡 [CloseCase] Emitted caseUpdated event:', { caseId: caseDoc.caseId });
+      } else {
+        console.warn('⚠️ [CloseCase] Socket.IO not initialized');
+      }
+
+      res.status(200).json({
+        message: `Case ${caseDoc.caseId} closed successfully with ${modeOfTrial} and ${documentType}`,
+        case: caseDoc,
+      });
+    } catch (err) {
+      if (err.name === 'ValidationError') {
+        console.warn('⚠️ [CloseCase] Validation error:', {
+          errors: Object.values(err.errors).map((e) => e.message),
+          caseId: req.params.id,
+        });
+        return res.status(400).json({
+          message: 'Validation failed',
+          errors: Object.values(err.errors).map((e) => e.message),
+        });
+      }
+      sendError(res, 'Failed to close case', err);
+    }
+  }
+);
+
+// PUT /:id - Update case (assign team and status)
+router.put(
+  '/:id',
+  authMiddleware,
+  upload.single('taskingLetter'),
+  async (req, res) => {
+    try {
+      console.log('📥 [UpdateCase] Request:', {
+        params: req.params,
+        body: req.body,
+        userId: req.user.id,
+        timestamp: new Date().toISOString(),
+      });
+
+      const io = req.app.get('io');
+      if (!io) {
+        return sendError(res, 'Socket.IO not initialized', new Error('Socket.IO instance not found'), 500);
+      }
+
+      const { id } = req.params;
+      const { investigationTeam, status } = req.body;
+      const taskingLetter = req.file ? req.file.path : null;
+      const userId = req.user.id;
+
+      // Validate case ID
+      if (!mongoose.Types.ObjectId.isValid(id)) {
+        console.warn('⚠️ [UpdateCase] Invalid case ID:', id);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid case ID: ${id}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Valid case ID is required' });
+      }
+
+      // Validate required fields
+      if (!investigationTeam || !status) {
+        console.warn('⚠️ [UpdateCase] Missing required fields:', { investigationTeam, status });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Missing required fields: investigationTeam=${investigationTeam}, status=${status}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'investigationTeam and status are required' });
+      }
+
+      // Normalize and validate status
+      const normalizedStatus = validStatuses.find((s) => s.toLowerCase() === status.toLowerCase().trim());
+      if (!normalizedStatus) {
+        console.warn('⚠️ [UpdateCase] Invalid status:', status);
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid status: ${status}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({
+          message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`,
+        });
+      }
+
+      // Find case
+      const caseDoc = await Case.findById(id);
+      if (!caseDoc) {
+        console.warn('⚠️ [UpdateCase] Case not found:', id);
+        await Log.create({
+          type: 'NOT_FOUND',
+          message: `Case not found: ${id}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(404).json({ message: 'Case not found' });
+      }
+
+      // Validate investigation team
+      const team = await Team.findById(investigationTeam);
+      if (!team) {
+        console.warn('⚠️ [UpdateCase] Team not found:', investigationTeam);
+        await Log.create({
+          type: 'NOT_FOUND',
+          message: `Investigation team not found: ${investigationTeam}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(404).json({ message: 'Investigation team not found' });
+      }
+
+      // Validate status transition
+      if (caseDoc.status === 'New' && normalizedStatus !== 'Under Investigation') {
+        console.warn('⚠️ [UpdateCase] Invalid status transition from New:', { newStatus: normalizedStatus });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid status transition from New to ${normalizedStatus}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'New cases can only be set to Under Investigation' });
+      }
+      if (caseDoc.status !== 'New' && !['Under Investigation', 'Pending Legal Approval'].includes(normalizedStatus)) {
+        console.warn('⚠️ [UpdateCase] Invalid status transition:', { current: caseDoc.status, new: normalizedStatus });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid status transition from ${caseDoc.status} to ${normalizedStatus}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Invalid status transition' });
+      }
+
+      // Update case
+      const update = { investigationTeam, status: normalizedStatus };
+      if (taskingLetter) update.taskingLetter = taskingLetter;
+
+      Object.assign(caseDoc, update);
+      await caseDoc.save();
+
+      // Fetch updated case with populated investigationTeam
+      const updatedCase = await Case.findById(id).populate({
+        path: 'investigationTeam',
+        select: 'teamName teamIC members',
+        populate: [
+          { path: 'teamIC', select: 'name rank serviceNumber email' },
+          { path: 'members', select: 'name rank serviceNumber email' },
+        ],
+      });
+
+      // Send email notifications to investigation team
+      if (updatedCase.investigationTeam && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+        const baseUrl = process.env.BASE_URL || 'http://localhost:5000';
+        const taskingLetterUrl = updatedCase.taskingLetter
+          ? `${baseUrl}/${updatedCase.taskingLetter.replace(/\\/g, '/')}`
+          : 'Not provided';
+        const taskingLetterPath = updatedCase.taskingLetter && fs.existsSync(updatedCase.taskingLetter)
+          ? updatedCase.taskingLetter
+          : null;
+
+        const caseDetails = `
+          <p><strong>Case ID:</strong> ${updatedCase.caseId}</p>
+          <p><strong>Offence:</strong> ${updatedCase.offence || 'Not specified'}</p>
+          <p><strong>Tasking Date:</strong> ${updatedCase.taskingDate ? new Date(updatedCase.taskingDate).toLocaleDateString() : 'Not specified'}</p>
+          <p><strong>Service Number:</strong> ${updatedCase.serviceNumber || 'Not specified'}</p>
+          <p><strong>Rank:</strong> ${updatedCase.rank || 'Not specified'}</p>
+          <p><strong>Name:</strong> ${updatedCase.name || 'Not specified'}</p>
+          <p><strong>Description:</strong> ${updatedCase.description || 'Not specified'}</p>
+          <p><strong>Tasking Letter:</strong> ${taskingLetterUrl !== 'Not provided' ? `<a href="${taskingLetterUrl}">View Tasking Letter</a>` : 'Not provided'}</p>
+        `;
+
+        const team = updatedCase.investigationTeam;
+        const teamIC = team.teamIC;
+        const members = team.members || [];
+
+        // Email to Team IC
+        if (teamIC?.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teamIC.email)) {
+          try {
+            const membersList = members.length > 0
+              ? members.map(m => `<li>${m.name} (${m.rank}, ${m.serviceNumber})</li>`).join('')
+              : '<li>No members assigned</li>';
+            const subject = `Case ${updatedCase.caseId} Assigned to ${team.teamName} (Team IC)`;
+            const html = `
+              <p>Dear ${teamIC.name || 'Team IC'},</p>
+              <p>You have been assigned as the Team IC for Case ${updatedCase.caseId}.</p>
+              <h3>Case Details:</h3>
+              ${caseDetails}
+              <h3>Team Members:</h3>
+              <ul>${membersList}</ul>
+              <p>Please review the case details and coordinate with your team.</p>
+            `;
+            const mailOptions = {
+              from: `"Incident System" <${process.env.GMAIL_USER}>`,
+              to: teamIC.email,
+              subject,
+              html,
+            };
+            if (taskingLetterPath) {
+              mailOptions.attachments = [{
+                filename: path.basename(taskingLetterPath),
+                path: taskingLetterPath,
+              }];
+            }
+            await transporter.sendMail(mailOptions);
+            console.log('📧 [UpdateCase] Email sent to Team IC:', {
+              caseId: updatedCase.caseId,
+              recipient: teamIC.email,
+              timestamp: new Date().toISOString(),
+            });
+          } catch (emailErr) {
+            console.error('❌ [UpdateCase] Email failed for Team IC:', {
+              caseId: updatedCase.caseId,
+              recipient: teamIC.email,
+              error: emailErr.message,
+              timestamp: new Date().toISOString(),
+            });
+          }
+        } else {
+          console.warn('⚠️ [UpdateCase] No valid email for Team IC:', {
+            caseId: updatedCase.caseId,
+            teamIC: teamIC?._id || 'Not set',
+            timestamp: new Date().toISOString(),
+          });
+        }
+
+        // Emails to Team Members
+        const validMembers = members.filter(m => m.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email));
+        for (const member of validMembers) {
+          try {
+            const otherMembers = members.filter(m => m._id.toString() !== member._id.toString());
+            const membersList = otherMembers.length > 0
+              ? otherMembers.map(m => `<li>${m.name} (${m.rank}, ${m.serviceNumber})</li>`).join('')
+              : '<li>No other members assigned</li>';
+            const subject = `Case ${updatedCase.caseId} Assigned to ${team.teamName}`;
+            const html = `
+              <p>Dear ${member.name || 'Team Member'},</p>
+              <p>Your team, ${team.teamName}, has been assigned to Case ${updatedCase.caseId}.</p>
+              <h3>Case Details:</h3>
+              ${caseDetails}
+              <h3>Team IC:</h3>
+              <p>${teamIC?.name || 'Not specified'} (${teamIC?.rank || 'N/A'}, ${teamIC?.serviceNumber || 'N/A'})</p>
+              <h3>Team Members:</h3>
+              <ul>${membersList}</ul>
+              <p>Please coordinate with your Team IC and review the case details.</p>
+            `;
+            const mailOptions = {
+              from: `"Incident System" <${process.env.GMAIL_USER}>`,
+              to: member.email,
+              subject,
+              html,
+            };
+            if (taskingLetterPath) {
+              mailOptions.attachments = [{
+                filename: path.basename(taskingLetterPath),
+                path: taskingLetterPath,
+              }];
+            }
+            await transporter.sendMail(mailOptions);
+            console.log('📧 [UpdateCase] Email sent to Team Member:', {
+              caseId: updatedCase.caseId,
+              recipient: member.email,
+              timestamp: new Date().toISOString(),
+            });
+          } catch (emailErr) {
+            console.error('❌ [UpdateCase] Email failed for Team Member:', {
+              caseId: updatedCase.caseId,
+              recipient: member.email,
+              error: emailErr.message,
+              timestamp: new Date().toISOString(),
+            });
+          }
+        }
+
+        if (validMembers.length === 0 && (!teamIC?.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teamIC.email))) {
+          console.warn('⚠️ [UpdateCase] No valid recipients for email:', {
+            caseId: updatedCase.caseId,
+            smtpConfigured: !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+            timestamp: new Date().toISOString(),
+          });
+        }
+      } else {
+        console.warn('⚠️ [UpdateCase] No email sent:', {
+          caseId: updatedCase.caseId,
+          investigationTeam: updatedCase.investigationTeam ? 'Set' : 'Not set',
+          smtpConfigured: !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // Log the update action
+      await Log.create({
+        type: 'CASE_UPDATE',
+        message: `Case ${updatedCase.caseId} updated to status ${normalizedStatus} by user ${userId}`,
+        user: userId,
+        ip: req.ip,
+      });
+
+      console.log('✅ [UpdateCase] Case updated:', {
+        caseId: updatedCase.caseId,
+        status: updatedCase.status,
+        investigationTeam: updatedCase.investigationTeam ? updatedCase.investigationTeam.teamName : null,
+        timestamp: new Date().toISOString(),
+      });
+
+      // Fetch the updated case for response
+      const responseCase = await Case.findById(id).populate('investigationTeam', 'teamName');
+      io.emit('caseUpdated');
+      res.status(200).json({ message: 'Case updated', case: responseCase });
+    } catch (err) {
+      if (err.name === 'ValidationError') {
+        console.warn('⚠️ [UpdateCase] Validation error:', {
+          errors: Object.values(err.errors).map((e) => e.message),
+        });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Validation error: ${Object.values(err.errors).map((e) => e.message).join(', ')}`,
+          user: req.user.id,
+          ip: req.ip,
+        });
+        return res.status(400).json({
+          message: 'Validation failed',
+          errors: Object.values(err.errors).map((e) => e.message),
+        });
+      }
+      sendError(res, 'Failed to update case', err);
+    }
+  }
+);
+
 // Update Case Status
 router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
   try {
@@ -107,7 +653,7 @@ router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
       params: req.params,
       body: req.body,
       userId: req.user.id,
-      userRole: req.user.role,
+      userRole: req.user.role || 'investigator',
       timestamp: new Date().toISOString(),
     });
 
@@ -117,43 +663,71 @@ router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
     }
 
     const { id } = req.params;
-    const { status, rejectionReason } = req.body;
+    const { status, rejectionReason, remark } = req.body;
     const userId = req.user.id;
-    const userRole = req.user.role;
+    const userRole = req.user.role || 'investigator';
 
-    if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+    // Validate case ID
+    if (!mongoose.Types.ObjectId.isValid(id)) {
       console.warn('⚠️ [UpdateCaseStatus] Invalid case ID:', id);
+      await Log.create({
+        type: 'VALIDATION_ERROR',
+        message: `Invalid case ID: ${id}`,
+        user: userId,
+        ip: req.ip,
+      });
       return res.status(400).json({ message: 'Valid case ID is required' });
     }
 
+    // Validate status
     const normalizedStatus = validStatuses.find(
       (s) => s.toLowerCase() === status?.toLowerCase()?.trim()
     );
     if (!normalizedStatus) {
       console.warn('⚠️ [UpdateCaseStatus] Invalid status:', status);
+      await Log.create({
+        type: 'VALIDATION_ERROR',
+        message: `Invalid status: ${status}`,
+        user: userId,
+        ip: req.ip,
+      });
       return res.status(400).json({
         message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`,
       });
     }
 
+    // Find case
     const caseDoc = await Case.findById(id);
     if (!caseDoc) {
       console.warn('⚠️ [UpdateCaseStatus] Case not found:', id);
+      await Log.create({
+        type: 'NOT_FOUND',
+        message: `Case not found: ${id}`,
+        user: userId,
+        ip: req.ip,
+      });
       return res.status(404).json({ message: 'Case not found' });
     }
 
+    // Authorization
     let isAuthorized = false;
-    if (userRole === 'legal' && caseDoc.status === 'Pending Legal Approval') {
+    if (userRole === 'legal') {
       isAuthorized = true;
     } else if (caseDoc.investigationTeam) {
       const team = await Team.findById(caseDoc.investigationTeam);
       if (!team) {
         console.warn('⚠️ [UpdateCaseStatus] Team not found:', caseDoc.investigationTeam);
+        await Log.create({
+          type: 'NOT_FOUND',
+          message: `Investigation team not found: ${caseDoc.investigationTeam}`,
+          user: userId,
+          ip: req.ip,
+        });
         return res.status(404).json({ message: 'Investigation team not found' });
       }
       isAuthorized =
         team.teamIC?.toString() === userId ||
-        team.members.some((memberId) => memberId.toString() === userId);
+        team.members.some((m) => m.toString() === userId);
     }
 
     if (!isAuthorized) {
@@ -162,75 +736,130 @@ router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
         userRole,
         caseId: caseDoc.caseId,
       });
+      await Log.create({
+        type: 'AUTH_ERROR',
+        message: `Unauthorized attempt to update case ${caseDoc.caseId}`,
+        user: userId,
+        ip: req.ip,
+      });
       return res.status(403).json({ message: 'User not authorized to update this case' });
     }
 
-    const allowedStatuses = ['Pending', 'Under Investigation', 'Pending Legal Approval', 'Served'];
-    if (userRole !== 'legal' && !allowedStatuses.includes(normalizedStatus)) {
-      console.warn('⚠️ [UpdateCaseStatus] Invalid status for non-legal user:', {
-        userRole,
-        status,
-      });
-      return res.status(403).json({
-        message: `Investigators can only update status to: ${allowedStatuses.join(', ')}`,
-      });
+    // Status restrictions for non-legal users
+    if (userRole !== 'legal') {
+      const allowedStatuses = ['Pending', 'Under Investigation', 'Pending Legal Approval', 'Served'];
+      if (!allowedStatuses.includes(normalizedStatus)) {
+        console.warn('⚠️ [UpdateCaseStatus] Invalid status for non-legal user:', {
+          status: normalizedStatus,
+          userRole,
+          caseId: caseDoc.caseId,
+        });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid status for non-legal user: ${normalizedStatus}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(403).json({
+          message: `Non-legal users can only update to: ${allowedStatuses.join(', ')}`,
+        });
+      }
+      if (caseDoc.status === 'Pending Legal Approval' && normalizedStatus !== 'Pending Legal Approval') {
+        console.warn('⚠️ [UpdateCaseStatus] Invalid status change from Pending Legal Approval:', {
+          currentStatus: caseDoc.status,
+          newStatus: normalizedStatus,
+          userRole,
+          caseId: caseDoc.caseId,
+        });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Non-legal user attempted to change status from Pending Legal Approval to ${normalizedStatus}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(403).json({
+          message: 'Only legal users can change status from Pending Legal Approval',
+        });
+      }
+    } else {
+      // Legal user restrictions
+      if (caseDoc.status !== 'Pending Legal Approval') {
+        console.warn('⚠️ [UpdateCaseStatus] Case not in Pending Legal Approval:', {
+          currentStatus: caseDoc.status,
+          userRole,
+          caseId: caseDoc.caseId,
+        });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Legal user attempted to update case not in Pending Legal Approval: ${caseDoc.status}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({
+          message: 'Legal users can only act on cases in Pending Legal Approval status',
+        });
+      }
+      if (!['Approved', 'Under Investigation'].includes(normalizedStatus)) {
+        console.warn('⚠️ [UpdateCaseStatus] Invalid status for legal user:', {
+          currentStatus: caseDoc.status,
+          newStatus: normalizedStatus,
+          userRole,
+          caseId: caseDoc.caseId,
+        });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Invalid status for legal user: ${normalizedStatus}`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({
+          message: 'Legal users can only set to Approved or Under Investigation',
+        });
+      }
     }
 
-    if (userRole !== 'legal' && normalizedStatus === 'Served' && caseDoc.status !== 'Approved') {
+    // Validate Served status
+    if (normalizedStatus === 'Served' && caseDoc.status !== 'Approved') {
       console.warn('⚠️ [UpdateCaseStatus] Cannot mark as Served unless Approved:', {
-        userRole,
         currentStatus: caseDoc.status,
         caseId: caseDoc.caseId,
       });
-      return res.status(403).json({
-        message: 'Case must be in Approved status to be marked as Served',
+      await Log.create({
+        type: 'VALIDATION_ERROR',
+        message: `Cannot set status to Served; case not Approved: ${caseDoc.status}`,
+        user: userId,
+        ip: req.ip,
       });
+      return res.status(403).json({ message: 'Case must be Approved to be marked as Served' });
     }
 
-    if (
-      userRole !== 'legal' &&
-      caseDoc.status === 'Pending Legal Approval' &&
-      normalizedStatus !== 'Pending Legal Approval'
-    ) {
-      console.warn('⚠️ [UpdateCaseStatus] Invalid status change from Pending Legal Approval:', {
-        userRole,
-        currentStatus: caseDoc.status,
-        newStatus: normalizedStatus,
-      });
-      return res.status(403).json({
-        message: 'Cannot change status from Pending Legal Approval unless it remains Pending Legal Approval',
-      });
-    }
-
-    if (
-      userRole === 'legal' &&
-      normalizedStatus === 'Under Investigation' &&
-      (!rejectionReason || !rejectionReason.trim())
-    ) {
-      console.warn('⚠️ [UpdateCaseStatus] Rejection reason missing:', {
-        caseId: caseDoc.caseId,
-      });
-      return res.status(400).json({ message: 'Rejection reason is required for disapproval' });
-    }
-
-    if (rejectionReason && rejectionReason.trim().length > 500) {
-      console.warn('⚠️ [UpdateCaseStatus] Rejection reason too long:', {
-        caseId: caseDoc.caseId,
-        length: rejectionReason.length,
-      });
-      return res.status(400).json({ message: 'Rejection reason cannot exceed 500 characters' });
-    }
-
+    // Prepare update
     const update = { status: normalizedStatus };
-    if (normalizedStatus === 'Under Investigation' && rejectionReason) {
-      update.rejectionReason = rejectionReason.trim();
+    const commentText = (rejectionReason || remark || '').trim();
+    if (commentText) {
+      if (commentText.length > 500) {
+        console.warn('⚠️ [UpdateCaseStatus] Comment too long:', {
+          caseId: caseDoc.caseId,
+          length: commentText.length,
+        });
+        await Log.create({
+          type: 'VALIDATION_ERROR',
+          message: `Comment too long: ${commentText.length} characters`,
+          user: userId,
+          ip: req.ip,
+        });
+        return res.status(400).json({ message: 'Comment cannot exceed 500 characters' });
+      }
+      update.rejectionReason = commentText;
+      caseDoc.comments = caseDoc.comments || [];
+      caseDoc.comments.push({
+        text: commentText,
+        createdBy: userId,
+        createdAt: new Date(),
+        type: 'update',
+      });
     } else {
       update.rejectionReason = null;
-    }
-
-    if (normalizedStatus === 'Approved' || normalizedStatus === 'Case Closed') {
-      update.closedAt = new Date();
-      update.closedBy = userId;
     }
 
     if (normalizedStatus === 'Served') {
@@ -241,83 +870,195 @@ router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
       }
     }
 
-    if (rejectionReason && rejectionReason.trim()) {
-      caseDoc.comments = caseDoc.comments || [];
-      caseDoc.comments.push({
-        text: rejectionReason.trim(),
-        createdBy: userId,
-        createdAt: new Date(),
-        type: normalizedStatus === 'Under Investigation' ? 'disapproval' : 'update',
-      });
-    }
+    // Update case
+    Object.assign(caseDoc, update);
+    const updated = await caseDoc.save();
 
-    if (
-      userRole === 'legal' &&
-      (normalizedStatus === 'Under Investigation' || normalizedStatus === 'Approved') &&
-      caseDoc.investigationTeam
-    ) {
-      const team = await Team.findById(caseDoc.investigationTeam).populate('teamIC members', 'email');
-      const recipients = [
-        team.teamIC?.email,
-        ...(team.members?.map((m) => m.email) || []),
-      ].filter((email) => email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
-      if (recipients.length > 0 && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
-        try {
-          const subject =
-            normalizedStatus === 'Approved'
-              ? `Case ${caseDoc.caseId} Approved`
-              : `Case ${caseDoc.caseId} Disapproved`;
-          const html =
-            normalizedStatus === 'Approved'
-              ? `
-                <p>Dear Team ${team.teamName},</p>
-                <p>Case ${caseDoc.caseId} has been approved by the legal team. Proceed and serve and book orders.</p>
-                <p>Please review the case details and proceed accordingly.</p>
-              `
-              : `
-                <p>Dear Team ${team.teamName},</p>
-                <p>Case ${caseDoc.caseId} has been disapproved by the legal team and reset to Under Investigation.</p>
-                <p><strong>Rejection Reason:</strong> ${rejectionReason || 'No reason provided'}</p>
-                <p>Please review and take necessary actions.</p>
+    // Send email notifications for legal users (approval/disapproval)
+    if (userRole === 'legal' && ['Approved', 'Under Investigation'].includes(normalizedStatus)) {
+      if (caseDoc.investigationTeam && process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+        const team = await Team.findById(caseDoc.investigationTeam).populate([
+          { path: 'teamIC', select: 'name rank serviceNumber email' },
+          { path: 'members', select: 'name rank serviceNumber email' },
+        ]);
+        if (!team) {
+          console.warn('⚠️ [UpdateCaseStatus] Team not found for notification:', {
+            caseId: caseDoc.caseId,
+            teamId: caseDoc.investigationTeam,
+          });
+          await Log.create({
+            type: 'NOT_FOUND',
+            message: `Team not found for notification: ${caseDoc.investigationTeam}`,
+            user: userId,
+            ip: req.ip,
+          });
+        } else {
+          const baseUrl = process.env.BASE_URL || 'http://localhost:5000';
+          const caseDetails = `
+            <p><strong>Case ID:</strong> ${caseDoc.caseId}</p>
+            <p><strong>Offence:</strong> ${caseDoc.offence || 'Not specified'}</p>
+            <p><strong>Tasking Date:</strong> ${caseDoc.taskingDate ? new Date(caseDoc.taskingDate).toLocaleDateString() : 'Not specified'}</p>
+            <p><strong>Service Number:</strong> ${caseDoc.serviceNumber || 'Not specified'}</p>
+            <p><strong>Rank:</strong> ${caseDoc.rank || 'Not specified'}</p>
+            <p><strong>Name:</strong> ${caseDoc.name || 'Not specified'}</p>
+            <p><strong>Description:</strong> ${caseDoc.description || 'Not specified'}</p>
+            <p><strong>Status:</strong> ${normalizedStatus}</p>
+            ${commentText && normalizedStatus === 'Under Investigation' ? `<p><strong>Rejection Reason:</strong> ${commentText}</p>` : ''}
+          `;
+
+          const teamIC = team.teamIC;
+          const members = team.members || [];
+
+          // Email to Team IC
+          if (teamIC?.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teamIC.email)) {
+            try {
+              const membersList = members.length > 0
+                ? members.map(m => `<li>${m.name} (${m.rank}, ${m.serviceNumber})</li>`).join('')
+                : '<li>No members assigned</li>';
+              const subject = `Case ${caseDoc.caseId} ${normalizedStatus === 'Approved' ? 'Approved' : 'Disapproved'}`;
+              const html = `
+                <p>Dear ${teamIC.name || 'Team IC'},</p>
+                <p>Case ${caseDoc.caseId} has been ${normalizedStatus === 'Approved' ? 'approved' : 'disapproved'} by the legal team.</p>
+                <h3>Case Details:</h3>
+                ${caseDetails}
+                <h3>Team Members:</h3>
+                <ul>${membersList}</ul>
+                <p>${normalizedStatus === 'Approved' ? 'Please proceed with the next steps.' : 'Please review the rejection reason and take necessary actions.'}</p>
               `;
-          await transporter.sendMail({
-            from: `"Incident System" <${process.env.GMAIL_USER}>`,
-            to: recipients,
-            subject,
-            html,
-          });
-          console.log('📧 [UpdateCaseStatus] Email sent:', {
-            status: normalizedStatus,
-            recipients,
-            rejectionReason: normalizedStatus === 'Under Investigation' ? rejectionReason : null,
-          });
-        } catch (emailErr) {
-          console.error('❌ [UpdateCaseStatus] Email failed:', {
-            error: emailErr.message,
-            recipients,
-          });
+              await transporter.sendMail({
+                from: `"Incident System" <${process.env.GMAIL_USER}>`,
+                to: teamIC.email,
+                subject,
+                html,
+              });
+              console.log('📧 [UpdateCaseStatus] Email sent to Team IC:', {
+                caseId: caseDoc.caseId,
+                recipient: teamIC.email,
+                status: normalizedStatus,
+                timestamp: new Date().toISOString(),
+              });
+              await Log.create({
+                type: 'EMAIL_SENT',
+                message: `Email sent to Team IC for case ${caseDoc.caseId} (${normalizedStatus})`,
+                user: userId,
+                ip: req.ip,
+              });
+            } catch (emailErr) {
+              console.error('❌ [UpdateCaseStatus] Email failed for Team IC:', {
+                caseId: caseDoc.caseId,
+                recipient: teamIC.email,
+                status: normalizedStatus,
+                error: emailErr.message,
+                timestamp: new Date().toISOString(),
+              });
+              await Log.create({
+                type: 'EMAIL_ERROR',
+                message: `Failed to send email to Team IC for case ${caseDoc.caseId}: ${emailErr.message}`,
+                user: userId,
+                ip: req.ip,
+              });
+            }
+          }
+
+          // Emails to Team Members
+          const validMembers = members.filter(m => m.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email));
+          for (const member of validMembers) {
+            try {
+              const otherMembers = members.filter(m => m._id.toString() !== member._id.toString());
+              const membersList = otherMembers.length > 0
+                ? otherMembers.map(m => `<li>${m.name} (${m.rank}, ${m.serviceNumber})</li>`).join('')
+                : '<li>No other members assigned</li>';
+              const subject = `Case ${caseDoc.caseId} ${normalizedStatus === 'Approved' ? 'Approved' : 'Disapproved'}`;
+              const html = `
+                <p>Dear ${member.name || 'Team Member'},</p>
+                <p>Case ${caseDoc.caseId} has been ${normalizedStatus === 'Approved' ? 'approved' : 'disapproved'} by the legal team.</p>
+                <h3>Case Details:</h3>
+                ${caseDetails}
+                <h3>Team IC:</h3>
+                <p>${teamIC?.name || 'Not specified'} (${teamIC?.rank || 'N/A'}, ${teamIC?.serviceNumber || 'N/A'})</p>
+                <h3>Team Members:</h3>
+                <ul>${membersList}</ul>
+                <p>${normalizedStatus === 'Approved' ? 'Please coordinate with your Team IC for next steps.' : 'Please review the rejection reason and coordinate with your Team IC.'}</p>
+              `;
+              await transporter.sendMail({
+                from: `"Incident System" <${process.env.GMAIL_USER}>`,
+                to: member.email,
+                subject,
+                html,
+              });
+              console.log('📧 [UpdateCaseStatus] Email sent to Team Member:', {
+                caseId: caseDoc.caseId,
+                recipient: member.email,
+                status: normalizedStatus,
+                timestamp: new Date().toISOString(),
+              });
+              await Log.create({
+                type: 'EMAIL_SENT',
+                message: `Email sent to team member ${member.email} for case ${caseDoc.caseId} (${normalizedStatus})`,
+                user: userId,
+                ip: req.ip,
+              });
+            } catch (emailErr) {
+              console.error('❌ [UpdateCaseStatus] Email failed for Team Member:', {
+                caseId: caseDoc.caseId,
+                recipient: member.email,
+                status: normalizedStatus,
+                error: emailErr.message,
+                timestamp: new Date().toISOString(),
+              });
+              await Log.create({
+                type: 'EMAIL_ERROR',
+                message: `Failed to send email to team member ${member.email} for case ${caseDoc.caseId}: ${emailErr.message}`,
+                user: userId,
+                ip: req.ip,
+              });
+            }
+          }
+
+          if (validMembers.length === 0 && (!teamIC?.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(teamIC.email))) {
+            console.warn('⚠️ [UpdateCaseStatus] No valid email recipients:', {
+              caseId: caseDoc.caseId,
+              status: normalizedStatus,
+              smtpConfigured: !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+              timestamp: new Date().toISOString(),
+            });
+            await Log.create({
+              type: 'EMAIL_ERROR',
+              message: `No valid email recipients for case ${caseDoc.caseId} notification`,
+              user: userId,
+              ip: req.ip,
+            });
+          }
         }
       } else {
-        console.warn('⚠️ [UpdateCaseStatus] No email sent:', {
-          recipients: recipients.length,
+        console.warn('⚠️ [UpdateCaseStatus] Email notification skipped:', {
+          caseId: caseDoc.caseId,
+          investigationTeam: caseDoc.investigationTeam ? 'Set' : 'Not set',
           smtpConfigured: !!(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+          timestamp: new Date().toISOString(),
         });
       }
     }
 
-    Object.assign(caseDoc, update);
-    const updated = await caseDoc.save();
-
+    // Log investigator action
     try {
       await Investigator.findOneAndUpdate(
         { _id: userId },
         { $push: { actions: { caseId: id, action: `update-status-${normalizedStatus}`, timestamp: new Date() } } },
         { new: true }
       );
+      console.log('📝 [UpdateCaseStatus] Action logged:', {
+        caseId: caseDoc.caseId,
+        action: `update-status-${normalizedStatus}`,
+      });
     } catch (err) {
-      console.warn('⚠️ [UpdateCaseStatus] Failed to log action:', err.message);
+      console.warn('⚠️ [UpdateCaseStatus] Failed to log action:', {
+        caseId: caseDoc.caseId,
+        error: err.message,
+      });
     }
 
+    // Populate response
     await updated.populate([
       { path: 'investigationTeam', select: 'teamName' },
       { path: 'closedBy', select: 'name' },
@@ -328,12 +1069,9 @@ router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
     console.log('✅ [UpdateCaseStatus] Case updated:', {
       caseId: updated.caseId,
       status: updated.status,
-      rejectionReason: updated.rejectionReason,
-      servedBy: updated.servedBy?.name || null,
-      servedAt: updated.servedAt || null,
-      orderDateTime: updated.orderDateTime || null,
+      rejectionReason: updated.rejectionReason || null,
       updatedBy: userId,
-      role: userRole,
+      userRole,
       timestamp: new Date().toISOString(),
     });
 
@@ -344,6 +1082,12 @@ router.put('/:id/updateCaseStatus', authMiddleware, async (req, res) => {
       console.warn('⚠️ [UpdateCaseStatus] Validation error:', {
         errors: Object.values(err.errors).map((e) => e.message),
         caseId: req.params.id,
+      });
+      await Log.create({
+        type: 'VALIDATION_ERROR',
+        message: `Validation error: ${Object.values(err.errors).map((e) => e.message).join(', ')}`,
+        user: req.user.id,
+        ip: req.ip,
       });
       return res.status(400).json({
         message: 'Validation failed',
@@ -749,7 +1493,6 @@ router.post('/:id/attachments', authMiddleware, upload.array('attachments'), asy
       caseId: req.params.id,
       files: req.files?.map((f) => f.filename),
       userId: req.user.id,
-      userRole: req.user.role,
       timestamp: new Date().toISOString(),
     });
 
@@ -941,14 +1684,13 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
       caseId: req.params.id,
       requestBody: req.body,
       userId: req.user.id,
-      userRole: req.user.role,
+      role: req.user.role,
       timestamp: new Date().toISOString(),
     });
 
     const { id } = req.params;
     const { orderDateTime } = req.body;
     const userId = req.user.id;
-    const userRole = req.user.role;
 
     // Validate case ID
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -996,17 +1738,23 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
       });
     }
 
-    // Authorization check: Only users with role 'co' can set or update orderDateTime
-    if (userRole !== 'co') {
-      console.warn('⚠️ [SetOrderDateTime] Unauthorized user (not CO):', {
+    // Authorization: Only users with role 'co' can set orderDateTime
+    if (req.user.role !== 'co') {
+      console.warn('⚠️ [SetOrderDateTime] Unauthorized user:', {
         userId,
-        userRole,
+        role: req.user.role,
         caseId: caseDoc.caseId,
       });
+      await Log.create({
+        type: 'AUTH_ERROR',
+        message: `Unauthorized attempt to set order date/time for case ${caseDoc.caseId} by user ${userId} with role ${req.user.role}`,
+        user: userId,
+        ip: req.ip,
+      });
       return res.status(403).json({ 
-        message: 'Only users with role CO can set or update order date/time',
+        message: 'Only users with role CO can set order date/time',
         userId,
-        userRole,
+        role: req.user.role,
       });
     }
 
@@ -1016,12 +1764,10 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
 
     // Update orderDateTime and servedBy
     caseDoc.orderDateTime = parsedDate;
-    caseDoc.servedBy = userId; // Update servedBy to CO
+    caseDoc.servedBy = userId;
 
-    // Save with validation disabled to prevent potential schema issues
     await caseDoc.save({ validateBeforeSave: false });
 
-    // Log the update
     console.log('✅ [SetOrderDateTime] Order date updated successfully:', {
       caseId: caseDoc.caseId,
       isNewOrderDateTime,
@@ -1031,7 +1777,6 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
       timestamp: new Date().toISOString(),
     });
 
-    // Log action in Investigator model
     try {
       const investigatorUpdate = await Investigator.findOneAndUpdate(
         { _id: userId },
@@ -1051,7 +1796,6 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
       });
     }
 
-    // Populate related fields
     await caseDoc.populate([
       { path: 'investigationTeam', select: 'teamName' },
       { path: 'closedBy', select: 'name' },
@@ -1059,7 +1803,6 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
       { path: 'comments.createdBy', select: 'name' },
     ]);
 
-    // Emit Socket.IO event
     const io = req.app.get('io');
     if (io) {
       io.emit('caseUpdated');
@@ -1068,7 +1811,6 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
       console.warn('⚠️ [SetOrderDateTime] Socket.IO not initialized');
     }
 
-    // Send response
     res.status(200).json({
       message: isNewOrderDateTime
         ? 'Order date and time set successfully'
@@ -1091,5 +1833,9 @@ router.post('/:id/set-order', authMiddleware, async (req, res) => {
 
 // Export
 module.exports = (io) => {
+  router.use((req, res, next) => {
+    req.app.set('io', io);
+    next();
+  });
   return router;
 };

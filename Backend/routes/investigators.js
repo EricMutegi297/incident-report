@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { google } = require('googleapis');
 const cron = require('node-cron');
 const bcrypt = require('bcryptjs');
 const authMiddleware = require('../middleware/auth');
+const { getInvestigators } = require('../utils/googleAuth');
 
 const Investigator = require('../models/Investigator');
 const Team = require('../models/Team');
@@ -50,42 +50,10 @@ router.post('/verify-otp', (req, res, next) => {
   verifyOTP(req, res, next);
 });
 
-// ✅ Google Sheets Configuration
-const spreadsheetId = '14XBYzaloTLXONugCCE_guJg-7lg5MzSzgGyMCHmbXcA';
-const range = "'Form responses 2'!B2:F";
-const keyFile = './config/keen-emblem-455710-d2-0e9281f65d25.json';
-
-// ✅ Google Auth
-const authenticateGoogle = async () => {
-  const auth = new google.auth.GoogleAuth({
-    keyFile,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-  });
-  return auth.getClient();
-};
-
-// ✅ Fetch Sheet Data
-const getSheetData = async () => {
-  const auth = await authenticateGoogle();
-  const sheets = google.sheets({ version: 'v4', auth });
-  const response = await sheets.spreadsheets.values.get({ spreadsheetId, range });
-  return response.data.values || [];
-};
-
-// ✅ Sync Investigators
+// ✅ Manual sync
 const syncInvestigators = async () => {
   try {
-    const rows = await getSheetData();
-    if (rows.length === 0) throw new Error('No data found');
-
-    const investigators = rows.map(row => ({
-      email: row[0] || 'N/A',
-      serviceNumber: row[1] || 'N/A',
-      rank: row[2] || 'N/A',
-      name: row[3] || 'N/A',
-      trade: row[4] || 'N/A',
-    }));
-
+    const investigators = await getInvestigators();
     let count = 0;
     for (const data of investigators) {
       if (!data.email || data.email === 'N/A') continue;
@@ -96,7 +64,6 @@ const syncInvestigators = async () => {
       );
       count++;
     }
-
     console.log(`[SYNC] Investigators synced: ${count}`);
     return { success: true, count };
   } catch (error) {
@@ -105,7 +72,6 @@ const syncInvestigators = async () => {
   }
 };
 
-// ✅ Manual sync
 router.post('/sync', async (req, res) => {
   const result = await syncInvestigators();
   if (result.success) {
@@ -118,18 +84,29 @@ router.post('/sync', async (req, res) => {
 // ✅ Live sheet view
 router.get('/sheet', async (req, res) => {
   try {
-    const rows = await getSheetData();
-    const formatted = rows.filter(row => row.length >= 5).map(row => ({
-      email: row[0],
-      serviceNumber: row[1],
-      rank: row[2],
-      name: row[3],
-      trade: row[4],
-    }));
+    const investigators = await getInvestigators();
+    const formatted = investigators.filter(investigator => investigator.email && investigator.email !== 'N/A');
     res.status(200).json(formatted);
   } catch (err) {
     console.error('Sheet Fetch Error:', err);
     res.status(500).json({ error: 'Failed to fetch Google Sheet' });
+  }
+});
+
+// ✅ GET / - List all investigators (aligned with /api/investigators)
+router.get('/', authMiddleware, async (req, res) => {
+  try {
+    const token = req.headers.authorization?.split(' ')[1];
+    if (!token) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+
+    const investigators = await Investigator.find({}, { password: 0 });
+    console.log('Fetched investigators:', investigators);
+    res.status(200).json(investigators);
+  } catch (err) {
+    console.error('Fetch investigators error:', err);
+    res.status(500).json({ error: 'Failed to fetch investigators' });
   }
 });
 
@@ -172,23 +149,6 @@ router.delete('/:id', async (req, res) => {
   } catch (err) {
     console.error('Delete Error:', err);
     res.status(500).json({ error: 'Delete failed' });
-  }
-});
-
-// ✅ List all investigators
-router.get('/investigators', async (req, res) => {
-  try {
-    const token = req.headers.authorization?.split(' ')[1];
-    if (!token) {
-      return res.status(401).json({ error: 'No token provided' });
-    }
-
-    const investigators = await Investigator.find({}, { password: 0 });
-    console.log('Fetched investigators:', investigators);
-    res.status(200).json(investigators);
-  } catch (err) {
-    console.error('Fetch investigators error:', err);
-    res.status(500).json({ error: 'Failed to fetch investigators' });
   }
 });
 

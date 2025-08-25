@@ -130,7 +130,7 @@ const caseSchema = new Schema({
         'Case Closed',
         'Pending Legal Approval',
         'Approved',
-        'Served',
+        'Served', 
       ],
       message:
         'Invalid status value. Must be one of: New, Pending, Under Investigation, TeamOnTheWay, Case Closed, Pending Legal Approval, Approved, Served',

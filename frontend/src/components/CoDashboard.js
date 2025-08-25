@@ -8,7 +8,7 @@ import 'react-toastify/dist/ReactToastify.css';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
-// Styled Components (unchanged)
+// Styled components remain unchanged
 const Container = styled.div`
   display: flex;
   height: 100vh;
@@ -165,8 +165,21 @@ const ActionButton = styled.button`
   }
 `;
 
-// CaseTable Component
-const CaseTable = ({ cases, activeCase, onEditOrder, editingCaseId, orderDate, setOrderDate, orderTime, setOrderTime, onSaveOrder, onCancelEdit, statusColors, isSubmitting }) => {
+// CaseTable component (unchanged)
+const CaseTable = ({
+  cases,
+  activeCase,
+  onEditOrder,
+  editingCaseId,
+  orderDate,
+  setOrderDate,
+  orderTime,
+  setOrderTime,
+  onSaveOrder,
+  onCancelEdit,
+  statusColors,
+  isSubmitting,
+}) => {
   return (
     <Table>
       <thead>
@@ -216,11 +229,7 @@ const CaseTable = ({ cases, activeCase, onEditOrder, editingCaseId, orderDate, s
                   <em style={{ color: '#7f8c8d' }}>Not set</em>
                 )}
               </Td>
-              <Td>
-                {c.investigationTeam?.teamName || (
-                  <em style={{ color: '#7f8c8d' }}>Not assigned</em>
-                )}
-              </Td>
+              <Td>{c.investigationTeam?.teamName || <em style={{ color: '#7f8c8d' }}>Not assigned</em>}</Td>
               {activeCase === 'Orders Requests' && (
                 <>
                   <Td style={{ minWidth: '250px' }}>
@@ -249,7 +258,12 @@ const CaseTable = ({ cases, activeCase, onEditOrder, editingCaseId, orderDate, s
                         />
                         <ActionButton
                           onClick={() => {
-                            console.log('[CaseTable] Save button clicked', { caseId: c._id, caseDisplayId: c.caseId, orderDate, orderTime });
+                            console.log('[CaseTable] Save button clicked', {
+                              caseId: c._id,
+                              caseDisplayId: c.caseId,
+                              orderDate,
+                              orderTime,
+                            });
                             onSaveOrder();
                           }}
                           aria-label="Save order date and time"
@@ -259,7 +273,10 @@ const CaseTable = ({ cases, activeCase, onEditOrder, editingCaseId, orderDate, s
                         </ActionButton>
                         <ActionButton
                           onClick={() => {
-                            console.log('[CaseTable] Cancel button clicked', { caseId: c._id, caseDisplayId: c.caseId });
+                            console.log('[CaseTable] Cancel button clicked', {
+                              caseId: c._id,
+                              caseDisplayId: c.caseId,
+                            });
                             onCancelEdit();
                           }}
                           bgColor="#c0392b"
@@ -289,7 +306,10 @@ const CaseTable = ({ cases, activeCase, onEditOrder, editingCaseId, orderDate, s
                         </span>
                         <ActionButton
                           onClick={() => {
-                            console.log('[CaseTable] Change Order Date/Time clicked', { caseId: c._id, caseDisplayId: c.caseId });
+                            console.log('[CaseTable] Change Order Date/Time clicked', {
+                              caseId: c._id,
+                              caseDisplayId: c.caseId,
+                            });
                             onEditOrder(c._id, c.orderDateTime);
                           }}
                           bgColor="#6c3483"
@@ -301,7 +321,10 @@ const CaseTable = ({ cases, activeCase, onEditOrder, editingCaseId, orderDate, s
                     ) : (
                       <ActionButton
                         onClick={() => {
-                          console.log('[CaseTable] Set Order Date/Time clicked', { caseId: c._id, caseDisplayId: c.caseId });
+                          console.log('[CaseTable] Set Order Date/Time clicked', {
+                            caseId: c._id,
+                            caseDisplayId: c.caseId,
+                          });
                           onEditOrder(c._id);
                         }}
                         aria-label={`Set order date/time for case ${c.caseId}`}
@@ -459,7 +482,9 @@ const CoDashboard = () => {
           }
           const data = await response.json();
           const filtered = data.filter((c) => c.investigationTeam && c.status === statusFilter);
-          console.log('[fetchCases] Fetched cases:', filtered.length, { cases: filtered.map(c => ({ caseId: c.caseId, _id: c._id })) });
+          console.log('[fetchCases] Fetched cases:', filtered.length, {
+            cases: filtered.map((c) => ({ caseId: c.caseId, _id: c._id })),
+          });
           setCases(filtered);
           return;
         } catch (err) {
@@ -497,7 +522,11 @@ const CoDashboard = () => {
   }, [fetchCases]);
 
   const openEditOrder = (caseId, existingDateTime) => {
-    console.log('[openEditOrder] Opening edit for case:', { caseId, caseDisplayId: cases.find(c => c._id === caseId)?.caseId, existingDateTime });
+    console.log('[openEditOrder] Opening edit for case:', {
+      caseId,
+      caseDisplayId: cases.find((c) => c._id === caseId)?.caseId,
+      existingDateTime,
+    });
     setEditingCaseId(caseId);
     if (existingDateTime && !isNaN(Date.parse(existingDateTime))) {
       const dt = new Date(existingDateTime);
@@ -532,16 +561,23 @@ const CoDashboard = () => {
       toast.warning('Please select both order date and time.');
       return;
     }
-    const orderDateTimeISO = new Date(`${orderDate}T${orderTime}:00Z`).toISOString();
+
+    // Fixed conversion of local date and time to ISO
+    const [year, month, day] = orderDate.split('-').map(Number);
+    const [hours, minutes] = orderTime.split(':').map(Number);
+    const localDate = new Date(year, month - 1, day, hours, minutes);
+    const orderDateTimeISO = localDate.toISOString();
+
     if (isNaN(Date.parse(orderDateTimeISO))) {
       console.error('[saveOrderDateTime] Invalid date or time format:', { orderDate, orderTime });
       toast.error('Invalid date or time format.');
       return;
     }
     setIsSubmitting(true);
+
     for (let attempt = 1; attempt <= retries; attempt++) {
       try {
-        const caseDisplayId = cases.find(c => c._id === editingCaseId)?.caseId || 'Unknown';
+        const caseDisplayId = cases.find((c) => c._id === editingCaseId)?.caseId || 'Unknown';
         console.log('[saveOrderDateTime] Sending request:', {
           caseId: editingCaseId,
           caseDisplayId,
@@ -565,6 +601,17 @@ const CoDashboard = () => {
           navigate('/co-login');
           return;
         }
+        if (response.status === 403) {
+          console.error('[saveOrderDateTime] Authorization failed:', {
+            status: response.status,
+            message: responseData.message,
+            caseId: editingCaseId,
+            caseDisplayId,
+            role: responseData.role || 'Unknown',
+          });
+          toast.error(responseData.message || 'Only COs can set order date/time.');
+          return; // Stop retries on 403
+        }
         if (!response.ok) {
           console.error('[saveOrderDateTime] Request failed:', {
             status: response.status,
@@ -577,12 +624,13 @@ const CoDashboard = () => {
         console.log('[saveOrderDateTime] Success:', { caseId: editingCaseId, caseDisplayId, response: responseData });
         toast.success(responseData.message || 'Order date and time saved successfully.');
         closeEditOrder();
+        fetchCases(); // Refresh cases after success
         return;
       } catch (err) {
         console.error(`[saveOrderDateTime] Attempt ${attempt} failed:`, {
           error: err.message,
           caseId: editingCaseId,
-          caseDisplayId: cases.find(c => c._id === editingCaseId)?.caseId || 'Unknown',
+          caseDisplayId: cases.find((c) => c._id === editingCaseId)?.caseId || 'Unknown',
         });
         if (attempt === retries) {
           const errorMessage = err.message.includes('buffering timed out')

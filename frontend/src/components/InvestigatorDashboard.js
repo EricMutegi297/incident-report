@@ -5,7 +5,6 @@ import { format, parseISO } from 'date-fns';
 import PropTypes from 'prop-types';
 import { toast } from 'react-toastify';
 
-// Define API_BASE_URL with a fallback
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 // Styled Components
@@ -14,21 +13,25 @@ const Container = styled.div`
   max-width: 1200px;
   margin: 0 auto;
 `;
+
 const TopBar = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 1rem;
 `;
+
 const Header = styled.h1`
   font-size: 2rem;
   margin-bottom: 0.5rem;
   color: #2c3e50;
 `;
+
 const SubHeader = styled.p`
   font-size: 1rem;
   color: #7f8c8d;
 `;
+
 const LogoutButton = styled.button`
   background-color: #e74c3c;
   color: #fff;
@@ -38,25 +41,29 @@ const LogoutButton = styled.button`
   cursor: pointer;
   font-size: 1rem;
 `;
+
 const Tabs = styled.div`
   display: flex;
   gap: 1rem;
   margin-bottom: 2rem;
 `;
+
 const TabButton = styled.button`
   padding: 10px 20px;
-  background-color: ${(props) => (props.className === 'active' ? '#2c3e50' : '#2980b9')};
+  background-color: ${(props) => (props.active ? '#2c3e50' : '#2980b9')};
   color: #fff;
   border: none;
   border-radius: 5px;
   cursor: pointer;
   font-size: 1rem;
 `;
+
 const Table = styled.table`
   width: 100%;
   border-collapse: collapse;
   background-color: #fff;
 `;
+
 const Th = styled.th`
   border: 1px solid #ddd;
   padding: 12px;
@@ -66,17 +73,20 @@ const Th = styled.th`
   color: #2c3e50;
   vertical-align: top;
 `;
+
 const Td = styled.td`
   border: 1px solid #ddd;
   padding: 12px;
   color: #34495e;
   vertical-align: top;
 `;
+
 const Loading = styled.div`
   text-align: center;
   padding: 2rem;
   color: #7f8c8d;
 `;
+
 const Error = styled.div`
   color: #e74c3c;
   padding: 1rem;
@@ -85,12 +95,14 @@ const Error = styled.div`
   border-radius: 5px;
   margin-bottom: 1rem;
 `;
+
 const Empty = styled.div`
   text-align: center;
   padding: 2rem;
   color: #7f8c8d;
   font-style: italic;
 `;
+
 const Textarea = styled.textarea`
   width: 100%;
   padding: 8px;
@@ -100,6 +112,7 @@ const Textarea = styled.textarea`
   resize: vertical;
   min-height: 80px;
 `;
+
 const CommentList = styled.div`
   max-height: 200px;
   overflow-y: auto;
@@ -108,22 +121,27 @@ const CommentList = styled.div`
   border: 1px solid #ddd;
   border-radius: 4px;
 `;
+
 const CommentItem = styled.div`
   padding: 8px;
   border-bottom: 1px solid #eee;
   font-size: 0.9rem;
+  background-color: ${(props) => (props.isInvalid ? '#ffebee' : 'inherit')};
 `;
+
 const AttachmentList = styled.ul`
   list-style-type: disc;
   padding-left: 18px;
   margin: 0;
 `;
+
 const AttachmentItem = styled.li`
   display: flex;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 4px;
 `;
+
 const ViewButton = styled.button`
   margin-left: 10px;
   background-color: #2ecc71;
@@ -134,6 +152,7 @@ const ViewButton = styled.button`
   font-size: 0.75rem;
   padding: 2px 6px;
 `;
+
 const RemoveButton = styled.button`
   margin-left: 10px;
   background-color: #e74c3c;
@@ -144,6 +163,7 @@ const RemoveButton = styled.button`
   font-size: 0.75rem;
   padding: 2px 6px;
 `;
+
 const ModalOverlay = styled.div`
   position: fixed;
   top: 0;
@@ -156,25 +176,27 @@ const ModalOverlay = styled.div`
   align-items: center;
   z-index: 1000;
 `;
+
 const ModalContent = styled.div`
   background-color: #fff;
   padding: 2rem;
   border-radius: 8px;
-  width: ${(props) =>
-    props.type === 'team' ? '500px' : props.type === 'attachment' ? '80%' : '400px'};
+  width: ${(props) => (props.type === 'team' ? '500px' : props.type === 'attachment' ? '80%' : '400px')};
   max-height: 80vh;
   overflow-y: auto;
   box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
 `;
+
 const ActionButton = styled.button`
   padding: 10px 16px;
-  background-color: ${(props) => (props.className === 'active' ? '#2c3e50' : '#2980b9')};
+  background-color: ${(props) => (props.active ? '#2c3e50' : '#2980b9')};
   color: #fff;
   border: none;
   border-radius: 5px;
   cursor: pointer;
   margin: 0 5px;
 `;
+
 const DateInput = styled.input`
   width: 100%;
   padding: 8px;
@@ -199,7 +221,7 @@ const ViewTabs = ({ view, setView, count }) => {
         <TabButton
           key={tab.id}
           onClick={() => setView(tab.id)}
-          className={view === tab.id ? 'active' : ''}
+          active={view === tab.id}
           aria-label={`${tab.label} tab with ${view === tab.id ? count : '-'} cases`}
         >
           {tab.label} ({view === tab.id ? count : '-'})
@@ -237,13 +259,7 @@ const CaseTable = ({
       return (
         <button
           onClick={() => onTeamClick(team)}
-          style={{
-            background: 'none',
-            border: 'none',
-            color: '#2980b9',
-            cursor: 'pointer',
-            textDecoration: 'underline',
-          }}
+          style={{ background: 'none', border: 'none', color: '#2980b9', cursor: 'pointer', textDecoration: 'underline' }}
           aria-label={`View details for team ${team.teamName || 'Unnamed Team'}`}
         >
           {team.teamName || 'Unnamed Team'}
@@ -255,30 +271,22 @@ const CaseTable = ({
     return `Team (IC: ${ic} | Members: ${members || 'None'})`;
   };
 
-  // Check if the user is the assigned investigator (not Co or legal)
   const isAssignedInvestigator = (c, investigator) => {
-    if (!investigator || investigator.role === 'Co' || investigator.role === 'legal') {
-      return false;
-    }
+    if (!investigator || investigator.role === 'Co' || investigator.role === 'legal') return false;
     return (
       c.investigationTeam?.teamIC?._id === investigator._id ||
       c.investigationTeam?.members?.some((m) => m._id === investigator._id)
     );
   };
 
-  // Check if orderDateTime is in the past
   const isOrderDateTimeReached = (orderDateTime) => {
     if (!orderDateTime) return false;
-    const currentDateTime = new Date();
-    const orderDate = new Date(orderDateTime);
-    return currentDateTime >= orderDate;
+    return new Date() >= new Date(orderDateTime);
   };
 
-  // Check if the user is the CO or has legal role for Set Order Date
   const isCO = (c) =>
     investigator &&
-    (investigator.role === 'legal' ||
-      c.investigationTeam?.teamIC?._id === investigator._id);
+    (investigator.role === 'legal' || c.investigationTeam?.teamIC?._id === investigator._id);
 
   return (
     <Table>
@@ -300,11 +308,11 @@ const CaseTable = ({
       </thead>
       <tbody>
         {cases.map((c) => {
-          const isAuthorized =
-            investigator &&
-            (investigator.role === 'legal' ||
-              (c.investigationTeam?.teamIC?._id === investigator._id ||
-                c.investigationTeam?.members?.some((m) => m._id === investigator._id)));
+          const isAuthorized = investigator && (
+            investigator.role === 'legal' ||
+            c.investigationTeam?.teamIC?._id === investigator._id ||
+            c.investigationTeam?.members?.some((m) => m._id === investigator._id)
+          );
 
           return (
             <tr key={c._id}>
@@ -318,14 +326,10 @@ const CaseTable = ({
               <Td>{c.servedBy?.name || 'N/A'}</Td>
               <Td>{c.servedAt ? format(new Date(c.servedAt), 'MM/dd/yyyy HH:mm') : 'N/A'}</Td>
               {view === 'pendingOrders' && (
-                <Td>
-                  {c.orderDateTime
-                    ? format(new Date(c.orderDateTime), 'MM/dd/yyyy HH:mm')
-                    : 'N/A'}
-                </Td>
+                <Td>{c.orderDateTime ? format(new Date(c.orderDateTime), 'MM/dd/yyyy HH:mm') : 'N/A'}</Td>
               )}
               <Td>
-                {c.attachments && c.attachments.length > 0 ? (
+                {c.attachments?.length > 0 ? (
                   <AttachmentList>
                     {c.attachments.map((att, i) => (
                       <AttachmentItem key={i}>
@@ -335,7 +339,6 @@ const CaseTable = ({
                             onClick={() => onViewAttachment(c._id, att)}
                             disabled={uploadingCaseId === c._id}
                             aria-label={`View attachment ${att.fileName}`}
-                            title="View attachment"
                           >
                             View
                           </ViewButton>
@@ -344,7 +347,6 @@ const CaseTable = ({
                           onClick={() => onRemoveAttachment(c._id, att._id)}
                           disabled={uploadingCaseId === c._id || !att._id}
                           aria-label={`Remove attachment ${att.fileName}`}
-                          title="Remove attachment"
                         >
                           &times;
                         </RemoveButton>
@@ -366,7 +368,6 @@ const CaseTable = ({
                   }}
                   disabled={uploadingCaseId === c._id}
                   aria-label="Upload attachments"
-                  title="Upload attachments"
                 />
                 {uploadingCaseId === c._id && (
                   <div style={{ fontSize: '0.75rem', color: '#2980b9' }}>Uploading...</div>
@@ -386,12 +387,7 @@ const CaseTable = ({
                       {c.status === 'Approved' && (
                         <ActionButton
                           onClick={() => onServeClick(c)}
-                          style={{
-                            fontSize: '0.85rem',
-                            marginBottom: '6px',
-                            width: '100%',
-                            backgroundColor: '#27ae60',
-                          }}
+                          style={{ fontSize: '0.85rem', marginBottom: '6px', width: '100%', backgroundColor: '#27ae60' }}
                           aria-label={`Mark case ${c.caseId} as Served`}
                         >
                           Mark as Served
@@ -400,12 +396,7 @@ const CaseTable = ({
                       {view === 'pendingOrders' && isCO(c) && (
                         <ActionButton
                           onClick={() => onSetOrderDate(c)}
-                          style={{
-                            fontSize: '0.85rem',
-                            marginBottom: '6px',
-                            width: '100%',
-                            backgroundColor: '#f39c12',
-                          }}
+                          style={{ fontSize: '0.85rem', marginBottom: '6px', width: '100%', backgroundColor: '#f39c12' }}
                           aria-label={`Set order date for case ${c.caseId}`}
                         >
                           Set Order Date
@@ -418,9 +409,7 @@ const CaseTable = ({
                             fontSize: '0.85rem',
                             marginBottom: '6px',
                             width: '100%',
-                            backgroundColor: isOrderDateTimeReached(c.orderDateTime)
-                              ? '#e74c3c'
-                              : '#95a5a6',
+                            backgroundColor: isOrderDateTimeReached(c.orderDateTime) ? '#e74c3c' : '#95a5a6',
                           }}
                           disabled={!isOrderDateTimeReached(c.orderDateTime)}
                           aria-label={`Close case ${c.caseId}`}
@@ -509,11 +498,7 @@ const InvestigatorDashboard = () => {
   const [view, setView] = useState('assigned');
   const [cases, setCases] = useState([]);
   const [caseCache, setCaseCache] = useState({
-    assigned: [],
-    history: [],
-    all: [],
-    approved: [],
-    pendingOrders: [],
+    assigned: [], history: [], all: [], approved: [], pendingOrders: [],
   });
   const [investigator, setInvestigator] = useState(null);
   const [modal, setModal] = useState({ type: null, data: null });
@@ -522,8 +507,8 @@ const InvestigatorDashboard = () => {
   const [newComment, setNewComment] = useState('');
   const [orderDateTime, setOrderDateTime] = useState('');
   const [modeOfTrial, setModeOfTrial] = useState('');
-  const [abstractFile, setAbstractFile] = useState(null);
-  const [investigativeFile, setInvestigativeFile] = useState(null);
+  const [documentType, setDocumentType] = useState('');
+  const [documentFile, setDocumentFile] = useState(null);
   const [validStatuses, setValidStatuses] = useState([]);
   const [loading, setLoading] = useState({ investigator: true, cases: true, statuses: true });
   const [error, setError] = useState(null);
@@ -591,7 +576,7 @@ const InvestigatorDashboard = () => {
       setValidStatuses(data.statuses);
     } catch (err) {
       setError('Failed to fetch valid statuses: ' + err.message);
-      setValidStatuses(['Pending', 'Under Investigation', 'Pending Legal Approval', 'Served']);
+      setValidStatuses(['Pending', 'Under Investigation', 'Pending Legal Approval', 'Served', 'Case Closed']);
     } finally {
       setLoading((prev) => ({ ...prev, statuses: false }));
     }
@@ -622,12 +607,7 @@ const InvestigatorDashboard = () => {
       const data = await res.json();
       const filteredData =
         view === 'pendingOrders'
-          ? data.filter(
-              (c) =>
-                c.orderDateTime &&
-                !isNaN(new Date(c.orderDateTime).getTime()) &&
-                c.status === 'Served'
-            )
+          ? data.filter((c) => c.orderDateTime && !isNaN(new Date(c.orderDateTime).getTime()) && c.status === 'Served')
           : data;
       setCaseCache((prev) => ({ ...prev, [view]: filteredData }));
       setCases(filteredData);
@@ -761,7 +741,6 @@ const InvestigatorDashboard = () => {
       if (!status) {
         setError('Please select a status.');
         toast.error('Please select a status.');
-        setIsSubmitting(false);
         return;
       }
       const body = { status };
@@ -769,7 +748,6 @@ const InvestigatorDashboard = () => {
         if (!remark.trim()) {
           setError('Rejection reason is required for disapproval.');
           toast.error('Rejection reason is required for disapproval.');
-          setIsSubmitting(false);
           return;
         }
         body.rejectionReason = remark.trim();
@@ -857,7 +835,6 @@ const InvestigatorDashboard = () => {
       if (!newComment.trim()) {
         setError('Please enter a comment.');
         toast.error('Please enter a comment.');
-        setIsSubmitting(false);
         return;
       }
       const res = await fetch(`${API_BASE_URL}/api/cases/${modal.data._id}/comments`, {
@@ -899,7 +876,6 @@ const InvestigatorDashboard = () => {
       if (!orderDateTime || isNaN(Date.parse(orderDateTime))) {
         setError('Please enter a valid date and time.');
         toast.error('Please enter a valid date and time.');
-        setIsSubmitting(false);
         return;
       }
       const res = await fetch(`${API_BASE_URL}/api/cases/${modal.data._id}/set-order`, {
@@ -942,28 +918,31 @@ const InvestigatorDashboard = () => {
       if (!modeOfTrial) {
         setError('Please select a Mode of Trial.');
         toast.error('Please select a Mode of Trial.');
-        setIsSubmitting(false);
         return;
       }
-      if (!abstractFile && !investigativeFile) {
-        setError('Please upload at least one file (Abstract of Evidence or Investigative Report).');
-        toast.error('Please upload at least one file (Abstract of Evidence or Investigative Report).');
-        setIsSubmitting(false);
+      if (!documentType || documentType === 'Select Document Type') {
+        setError('Please select a document type.');
+        toast.error('Please select a document type.');
         return;
       }
-      const invalidFiles = [abstractFile, investigativeFile]
-        .filter((file) => file)
-        .filter((file) => !validFileTypes.includes(file.type) || file.size > maxFileSize);
-      if (invalidFiles.length > 0) {
+      if (!documentFile) {
+        setError(`Please upload the ${documentType}.`);
+        toast.error(`Please upload the ${documentType}.`);
+        return;
+      }
+      if (!validFileTypes.includes(documentFile.type) || documentFile.size > maxFileSize) {
         setError('Invalid file type or size exceeds 5MB.');
         toast.error('Invalid file type or size exceeds 5MB.');
-        setIsSubmitting(false);
         return;
       }
       const formData = new FormData();
       formData.append('modeOfTrial', modeOfTrial);
-      if (abstractFile) formData.append('abstract', abstractFile);
-      if (investigativeFile) formData.append('investigativeReport', investigativeFile);
+      formData.append('status', 'Case Closed');
+      formData.append('documentType', documentType);
+      formData.append(
+        documentType === 'Abstract of Evidence' ? 'abstract' : 'investigativeReport',
+        documentFile
+      );
       const res = await fetch(`${API_BASE_URL}/api/cases/${modal.data._id}/close`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
@@ -973,11 +952,11 @@ const InvestigatorDashboard = () => {
       if (res.ok) {
         setModal({ type: null, data: null });
         setModeOfTrial('');
-        setAbstractFile(null);
-        setInvestigativeFile(null);
+        setDocumentType('');
+        setDocumentFile(null);
         setCaseCache((prev) => ({ ...prev, [view]: [] }));
         fetchCases();
-        toast.success(`Case ${modal.data.caseId} closed successfully.`);
+        toast.success(`Case ${modal.data.caseId} closed successfully with ${modeOfTrial} and ${documentType}.`);
       } else {
         setError(data.message || 'Failed to close case. You may not be authorized.');
         toast.error(data.message || 'Failed to close case. You may not be authorized.');
@@ -1008,8 +987,8 @@ const InvestigatorDashboard = () => {
     }
     if (type === 'closeCase') {
       setModeOfTrial('');
-      setAbstractFile(null);
-      setInvestigativeFile(null);
+      setDocumentType('');
+      setDocumentFile(null);
     }
   };
 
@@ -1023,8 +1002,8 @@ const InvestigatorDashboard = () => {
     setNewComment('');
     setOrderDateTime('');
     setModeOfTrial('');
-    setAbstractFile(null);
-    setInvestigativeFile(null);
+    setDocumentType('');
+    setDocumentFile(null);
     setError(null);
   };
 
@@ -1042,21 +1021,14 @@ const InvestigatorDashboard = () => {
     };
 
     return (
-      <ModalOverlay role="dialog" aria-labelledby="modal-title" tabIndex={-1}>
+      <ModalOverlay role="dialog" aria-labelledby="modal-title">
         <ModalContent type={modal.type}>
           {modal.type === 'team' && (
             <>
               <h2 id="modal-title">{modal.data.teamName}</h2>
-              <p>
-                <strong>IC:</strong> {modal.data.teamIC?.name || 'N/A'}
-              </p>
-              <p>
-                <strong>Members:</strong>{' '}
-                {(modal.data.members || []).map((m) => m.name).join(', ') || 'None'}
-              </p>
-              <ActionButton onClick={closeModal} aria-label="Close team modal">
-                Close
-              </ActionButton>
+              <p><strong>IC:</strong> {modal.data.teamIC?.name || 'N/A'}</p>
+              <p><strong>Members:</strong> {(modal.data.members || []).map((m) => m.name).join(', ') || 'None'}</p>
+              <ActionButton onClick={closeModal} aria-label="Close team modal">Close</ActionButton>
             </>
           )}
           {modal.type === 'status' && (
@@ -1076,9 +1048,7 @@ const InvestigatorDashboard = () => {
                 >
                   <option value="">-- Select Status --</option>
                   {getAvailableStatuses().map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
+                    <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
               )}
@@ -1102,16 +1072,12 @@ const InvestigatorDashboard = () => {
                 />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <ActionButton
-                  onClick={closeModal}
-                  disabled={isSubmitting}
-                  aria-label="Cancel status update"
-                >
+                <ActionButton onClick={closeModal} disabled={isSubmitting} aria-label="Cancel status update">
                   Cancel
                 </ActionButton>
                 <ActionButton
                   onClick={handleStatusSubmit}
-                  className={isSubmitting ? '' : 'active'}
+                  active={!isSubmitting}
                   disabled={isSubmitting}
                   aria-label="Submit status update"
                 >
@@ -1124,19 +1090,26 @@ const InvestigatorDashboard = () => {
             <>
               <h3 id="modal-title">Comments for Case {modal.data.caseId}</h3>
               <CommentList>
-                {modal.data.comments && modal.data.comments.length > 0 ? (
-                  modal.data.comments.map((comment, index) => (
-                    <CommentItem key={index}>
-                      <p>
-                        <strong>{comment.createdBy?.name || 'Unknown'}:</strong> {comment.text}
-                      </p>
-                      <p style={{ fontSize: '0.8rem', color: '#7f8c8d' }}>
-                        {comment.createdAt
-                          ? format(new Date(comment.createdAt), 'MM/dd/yyyy HH:mm')
-                          : 'N/A'}
-                      </p>
-                    </CommentItem>
-                  ))
+                {modal.data.comments?.length > 0 ? (
+                  modal.data.comments.map((comment, index) => {
+                    const isInvalid = !comment.createdBy || !comment.createdBy.name;
+                    if (isInvalid) {
+                      console.warn('⚠️ [Frontend] Comment with missing createdBy name:', {
+                        caseId: modal.data.caseId,
+                        commentIndex: index,
+                        commentText: comment.text,
+                        createdBy: comment.createdBy ? comment.createdBy._id : 'null',
+                      });
+                    }
+                    return (
+                      <CommentItem key={index} isInvalid={isInvalid}>
+                        <p><strong>{comment.createdBy?.name || 'Unknown'}</strong>: {comment.text}</p>
+                        <p style={{ fontSize: '0.8rem', color: '#7f8c8d' }}>
+                          {comment.createdAt ? format(new Date(comment.createdAt), 'MM/dd/yyyy HH:mm') : 'N/A'}
+                        </p>
+                      </CommentItem>
+                    );
+                  })
                 ) : (
                   <p style={{ fontStyle: 'italic', color: '#7f8c8d' }}>No comments yet.</p>
                 )}
@@ -1153,16 +1126,12 @@ const InvestigatorDashboard = () => {
                 />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <ActionButton
-                  onClick={closeModal}
-                  disabled={isSubmitting}
-                  aria-label="Close comments modal"
-                >
+                <ActionButton onClick={closeModal} disabled={isSubmitting} aria-label="Close comments modal">
                   Close
                 </ActionButton>
                 <ActionButton
                   onClick={handleAddComment}
-                  className={isSubmitting ? '' : 'active'}
+                  active={!isSubmitting}
                   disabled={isSubmitting}
                   aria-label="Add comment"
                 >
@@ -1183,29 +1152,17 @@ const InvestigatorDashboard = () => {
               ) : ['doc', 'docx'].includes(modal.data.fileType) ? (
                 <p>
                   Preview not available for {modal.data.fileType.toUpperCase()} files.{' '}
-                  <a href={modal.data.fileUrl} download>
-                    Download
-                  </a>
+                  <a href={modal.data.fileUrl} download>Download</a>
                 </p>
               ) : (
                 <p>
                   Unsupported file type: {modal.data.fileType}.{' '}
-                  <a href={modal.data.fileUrl} download>
-                    Download
-                  </a>
+                  <a href={modal.data.fileUrl} download>Download</a>
                 </p>
               )}
               <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem' }}>
-                <ActionButton onClick={closeModal} aria-label="Close attachment viewer">
-                  Close
-                </ActionButton>
-                <ActionButton
-                  as="a"
-                  href={modal.data.fileUrl}
-                  download
-                  className="active"
-                  aria-label={`Download ${modal.data.fileName}`}
-                >
+                <ActionButton onClick={closeModal} aria-label="Close attachment viewer">Close</ActionButton>
+                <ActionButton as="a" href={modal.data.fileUrl} download active aria-label={`Download ${modal.data.fileName}`}>
                   Download
                 </ActionButton>
               </div>
@@ -1226,16 +1183,12 @@ const InvestigatorDashboard = () => {
                 />
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <ActionButton
-                  onClick={closeModal}
-                  disabled={isSubmitting}
-                  aria-label="Cancel order date update"
-                >
+                <ActionButton onClick={closeModal} disabled={isSubmitting} aria-label="Cancel order date update">
                   Cancel
                 </ActionButton>
                 <ActionButton
                   onClick={handleSetOrderDate}
-                  className={isSubmitting ? '' : 'active'}
+                  active={!isSubmitting}
                   disabled={isSubmitting}
                   aria-label="Submit order date update"
                 >
@@ -1263,44 +1216,46 @@ const InvestigatorDashboard = () => {
                 </select>
               </div>
               <div style={{ marginBottom: '1rem' }}>
-                <label htmlFor="abstract-file">
-                  Abstract of Evidence (Service No: {modal.data.serviceNumber}, Rank: {modal.data.rank}, Name: {modal.data.name}):
+                <label htmlFor="document-type">
+                  Document Type (Service No: {modal.data.serviceNumber}, Rank: {modal.data.rank}, Name: {modal.data.name}):
                 </label>
-                <input
-                  id="abstract-file"
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  onChange={(e) => setAbstractFile(e.target.files[0])}
-                  style={{ marginBottom: '1rem', width: '100%' }}
-                  aria-label="Upload Abstract of Evidence"
+                <select
+                  id="document-type"
+                  value={documentType}
+                  onChange={(e) => {
+                    setDocumentType(e.target.value);
+                    setDocumentFile(null); // Reset file when document type changes
+                  }}
+                  style={{ marginBottom: '1rem', width: '100%', padding: '8px' }}
+                  aria-label="Select document type"
                   disabled={isSubmitting}
-                />
-              </div>
-              <div style={{ marginBottom: '1rem' }}>
-                <label htmlFor="investigative-file">
-                  Investigative Report (Service No: {modal.data.serviceNumber}, Rank: {modal.data.rank}, Name: {modal.data.name}):
-                </label>
-                <input
-                  id="investigative-file"
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  onChange={(e) => setInvestigativeFile(e.target.files[0])}
-                  style={{ marginBottom: '1rem', width: '100%' }}
-                  aria-label="Upload Investigative Report"
-                  disabled={isSubmitting}
-                />
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <ActionButton
-                  onClick={closeModal}
-                  disabled={isSubmitting}
-                  aria-label="Cancel case closure"
                 >
+                  <option value="">-- Select Document Type --</option>
+                  <option value="Abstract of Evidence">Abstract of Evidence</option>
+                  <option value="Investigative Report">Investigative Report</option>
+                </select>
+              </div>
+              {documentType && documentType !== 'Select Document Type' && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <label htmlFor="document-file">Upload {documentType}:</label>
+                  <input
+                    id="document-file"
+                    type="file"
+                    accept=".pdf,.doc,.docx"
+                    onChange={(e) => setDocumentFile(e.target.files[0])}
+                    style={{ marginBottom: '1rem', width: '100%' }}
+                    aria-label={`Upload ${documentType}`}
+                    disabled={isSubmitting}
+                  />
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <ActionButton onClick={closeModal} disabled={isSubmitting} aria-label="Cancel case closure">
                   Cancel
                 </ActionButton>
                 <ActionButton
                   onClick={handleCloseCase}
-                  className={isSubmitting ? '' : 'active'}
+                  active={!isSubmitting}
                   disabled={isSubmitting}
                   aria-label="Close case"
                 >
@@ -1321,17 +1276,13 @@ const InvestigatorDashboard = () => {
           <Header>Investigator Dashboard</Header>
           {investigator?.name && <SubHeader>Welcome, {investigator.name}</SubHeader>}
         </div>
-        <LogoutButton onClick={logout} aria-label="Log out">
-          Logout
-        </LogoutButton>
+        <LogoutButton onClick={logout} aria-label="Log out">Logout</LogoutButton>
       </TopBar>
 
       <ViewTabs view={view} setView={setView} count={cases.length} />
 
       {error && (
-        <Error role="alert" tabIndex={0}>
-          {error}
-        </Error>
+        <Error role="alert" tabIndex={0}>{error}</Error>
       )}
 
       {loading.investigator || loading.cases ? (
