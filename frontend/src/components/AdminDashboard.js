@@ -515,14 +515,22 @@ const AdminDashboard = () => {
               <h3>INVESTIGATION IN PROGRESS</h3>
               <p>{stats.underInvestigation}</p>
             </div>
-            <div className="stat-card team-on-the-way clickable" onClick={() => navigateTo('/case-status?filter=teamontheway')}>
-              <h3>PENDING INVESTIGATIONS</h3>
-              <p>{stats.teamOnTheWay}</p>
+            <div className="stat-card pending-Legal-Approval clickable" onClick={() => navigateTo('/case-status?filter=pendingLegalApproval')}>
+              <h3>PENDING LEGAL APPROVAL</h3>
+              <p>{stats.pendingLegalApproval}</p>
             </div>
             <div className="stat-card pending-incidents clickable" onClick={() => navigateTo('/case-status?filter=pending')}>
               <h3>PENDING INCIDENTS</h3>
               <p>{stats.pendingIncidents}</p>
             </div>
+            <div className="stat-card served clickable" onClick={() => navigateTo('/case-status?filter=served')}>
+              <h3>SERVED</h3>
+              <p>{stats.served}</p>
+            </div>
+            <div className="stat-card Approved clickable" onClick={() => navigateTo('/case-status?filter=approved')}>
+              <h3> Approved</h3>
+              <p>{stats.approved}</p>
+              </div>
           </section>
 
           {/* Modals - These will overlay the entire page when active */}
