@@ -1995,3 +1995,43 @@ main {
   justify-content: center;
   align-items: center;
 }
+.stat-card.pendingLegalApproval {
+  background-color: #f0e68c; /* Example color */
+  color: #333;
+}
+.stat-card.approved {
+  background-color: #90ee90; /* Example color */
+  color: #333;
+}
+.stat-card.served {
+  background-color: #add8e6; /* Example color */
+  color: #333;
+}.investigators-page {
+  height: 100vh;        /* Take full viewport height */
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  padding: 10px 20px;
+  background-color: #eee;
+  flex-shrink: 0;       /* Prevent shrinking */
+}
+
+.scroll-container {
+  flex: 1 1 auto;       /* Take remaining space */
+  overflow-y: auto;     /* Enable vertical scroll here only */
+  padding: 10px 20px;
+}
+
+/* Optional: fix table width for scroll */
+.investigator-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.investigator-table th, .investigator-table td {
+  border: 1px solid #ccc;
+  padding: 8px;
+  text-align: left;
+}

@@ -1,8 +1,237 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
+import styled from 'styled-components';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import mongoose from 'mongoose';
+
+// Styled Components aligned with CoDashboard/InvestigatorDashboard
+const Frame = styled.div`
+  width: 1490px;
+  max-width: 1580px;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  border: 5px solid #2c3e50;
+  border-radius: 12px;
+  background-color: #ecf0f1;
+  box-shadow: 0 6px 20px rgba(44, 62, 80, 0.25);
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  @media (max-width: 1600px) {
+    width: 90vw;
+    max-width: 100%;
+  }
+`;
+
+const TopBar = styled.div`
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1rem;
+  width: 100%;
+`;
+
+const Title = styled.h1`
+  font-size: 2rem;
+  color: #2c3e50;
+  font-weight: 600;
+`;
+
+const Nav = styled.nav`
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  flex-wrap: wrap;
+`;
+
+const NavButton = styled.button`
+  padding: 10px 20px;
+  background-color: ${(props) => (props.active ? '#2c3e50' : '#2980b9')};
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 1rem;
+  &:hover:not([aria-pressed='true']) {
+    background-color: #3498db;
+  }
+`;
+
+const LogoutButton = styled.button`
+  background-color: #e74c3c;
+  color: #fff;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 1rem;
+  &:hover {
+    background-color: #c0392b;
+  }
+`;
+
+const Main = styled.main`
+  flex: 1;
+  padding: 2rem;
+  background-color: #fff;
+  border-radius: 12px;
+  width: 100%;
+`;
+
+const Table = styled.table`
+  width: 100%;
+  border-collapse: collapse;
+  background-color: #fff;
+  table-layout: auto;
+  min-width: 900px;
+`;
+
+const Th = styled.th`
+  border: 1px solid #ddd;
+  padding: 12px;
+  background-color: #f5f5f5;
+  text-align: left;
+  font-weight: 600;
+  color: #2c3e50;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  max-width: 200px;
+`;
+
+const Td = styled.td`
+  border: 1px solid #ddd;
+  padding: 12px;
+  color: #34495e;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  max-width: 200px;
+`;
+
+const Loading = styled.div`
+  text-align: center;
+  padding: 2rem;
+  color: #7f8c8d;
+`;
+
+const Error = styled.div`
+  color: #e74c3c;
+  padding: 1rem;
+  text-align: center;
+  background-color: #ffebee;
+  border-radius: 5px;
+  margin-bottom: 1rem;
+`;
+
+const Empty = styled.div`
+  text-align: center;
+  padding: 2rem;
+  color: #7f8c8d;
+  font-style: italic;
+`;
+
+const ActionButton = styled.button`
+  background-color: ${(props) => (props.bgColor || '#2980b9')};
+  color: #fff;
+  border: none;
+  border-radius: 5px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  margin: 0 5px;
+  &:hover {
+    background-color: ${(props) => (props.bgColor === '#e74c3c' ? '#c0392b' : '#3498db')};
+  }
+  &:disabled {
+    background-color: #95a5a6;
+    cursor: not-allowed;
+  }
+`;
+
+const Link = styled.a`
+  color: #2ecc71;
+  text-decoration: underline;
+  font-size: 0.9rem;
+  display: block;
+  &:hover {
+    color: #27ae60;
+  }
+`;
+
+const ModalOverlay = styled.div`
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100;
+  padding: 1rem;
+`;
+
+const ModalContent = styled.div`
+  background-color: #fafafa;
+  border-radius: 12px;
+  padding: 1.5rem;
+  max-width: 480px;
+  width: 100%;
+  box-shadow: 0 6px 15px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+`;
+
+const ModalTitle = styled.h3`
+  margin-bottom: 1rem;
+  color: #333;
+  font-weight: 700;
+  font-size: 1.1rem;
+`;
+
+const Label = styled.label`
+  margin-bottom: 0.25rem;
+  color: #555;
+  font-size: 0.9rem;
+`;
+
+const Textarea = styled.textarea`
+  padding: 10px;
+  border-radius: 8px;
+  border: 1.5px solid #bbb;
+  font-size: 0.9rem;
+  resize: vertical;
+  margin-bottom: 0.5rem;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+`;
+
+const WordCount = styled.div`
+  text-align: right;
+  font-size: 0.85rem;
+  color: #666;
+  margin-bottom: 1rem;
+  font-variant-numeric: tabular-nums;
+`;
+
+const ModalButtonContainer = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+`;
+
+const ModalButton = styled.button`
+  padding: 8px 18px;
+  border-radius: 8px;
+  border: ${(props) => (props.cancel ? '1.5px solid #999' : 'none')};
+  background-color: ${(props) => (props.cancel ? 'transparent' : props.disabled ? '#aaa' : '#e74c3c')};
+  color: ${(props) => (props.cancel ? '#555' : '#fff')};
+  cursor: ${(props) => (props.disabled ? 'not-allowed' : 'pointer')};
+  font-weight: 600;
+  box-shadow: ${(props) => (props.disabled || props.cancel ? 'none' : '0 3px 8px rgba(211,63,63,0.6)')};
+  transition: background-color 0.3s ease;
+  &:hover:not(:disabled) {
+    background-color: ${(props) => (props.cancel ? '#eee' : '#c0392b')};
+  }
+`;
 
 const LegalDashboard = () => {
   const [activeCase, setActiveCase] = useState('Awaiting Approval');
@@ -15,6 +244,14 @@ const LegalDashboard = () => {
   const navigate = useNavigate();
   const token = localStorage.getItem('legalToken');
 
+  const statusColors = {
+    Active: '#2ecc71',
+    Pending: '#f39c12',
+    'Awaiting Approval': '#f1c40f',
+    Closed: '#34495e',
+    Approved: '#2980b9',
+  };
+
   const handleLogout = () => {
     localStorage.removeItem('legalToken');
     localStorage.removeItem('legalUserId');
@@ -22,7 +259,6 @@ const LegalDashboard = () => {
     navigate('/legal-login');
   };
 
-  // Memoize fetchCases to prevent unnecessary re-renders and fix useEffect dependency warning
   const fetchCases = useCallback(async () => {
     if (!token) {
       navigate('/legal-login');
@@ -53,7 +289,6 @@ const LegalDashboard = () => {
         statusFilter = 'Approved';
       }
 
-      console.log('Fetching cases with params:', { statusParam, statusFilter });
       const response = await fetch(`/api/cases?status=${statusParam}`, {
         headers: {
           'Content-Type': 'application/json',
@@ -61,7 +296,6 @@ const LegalDashboard = () => {
         },
       });
 
-      console.log('Fetch cases response status:', response.status);
       if (response.status === 401) {
         localStorage.removeItem('legalToken');
         localStorage.removeItem('legalUserId');
@@ -71,12 +305,10 @@ const LegalDashboard = () => {
       }
 
       const responseText = await response.text();
-      console.log('Fetch cases raw response:', responseText);
       let data;
       try {
         data = JSON.parse(responseText);
       } catch (jsonErr) {
-        console.error('Failed to parse fetch cases response:', jsonErr.message, responseText);
         throw new Error('Invalid JSON response from server');
       }
 
@@ -87,16 +319,14 @@ const LegalDashboard = () => {
       const filtered = data.filter(
         (c) => c.status === statusFilter && mongoose.Types.ObjectId.isValid(c._id)
       );
-      console.log('Filtered cases:', filtered);
       setCases(filtered);
     } catch (err) {
-      console.error('Fetch cases error:', err.message, err.stack);
       setError(err.message);
       toast.error(`Error: ${err.message}`);
     } finally {
       setLoading(false);
     }
-  }, [token, navigate, activeCase]); // Dependencies for fetchCases
+  }, [token, navigate, activeCase]);
 
   const handleApprove = async (caseId) => {
     if (!token) {
@@ -117,11 +347,6 @@ const LegalDashboard = () => {
         remark: 'Approved by legal team',
         investigatorId: localStorage.getItem('legalUserId'),
       };
-      console.log('Sending approval request:', {
-        caseId,
-        payload,
-        endpoint: `/api/cases/${caseId}/updateCaseStatus`,
-      });
       const response = await fetch(`/api/cases/${caseId}/updateCaseStatus`, {
         method: 'PUT',
         headers: {
@@ -131,14 +356,11 @@ const LegalDashboard = () => {
         body: JSON.stringify(payload),
       });
 
-      console.log('Approval response status:', response.status);
       const responseText = await response.text();
-      console.log('Approval raw response:', responseText);
       let responseData;
       try {
         responseData = JSON.parse(responseText);
       } catch (jsonErr) {
-        console.error('Failed to parse approval response:', jsonErr.message, responseText);
         throw new Error('Invalid JSON response from server');
       }
 
@@ -157,7 +379,6 @@ const LegalDashboard = () => {
       toast.success('Case approved successfully');
       await fetchCases();
     } catch (err) {
-      console.error('Approval error:', err.message, err.stack);
       toast.error(`Error: ${err.message}`);
     } finally {
       setLoading(false);
@@ -188,11 +409,6 @@ const LegalDashboard = () => {
         rejectionReason: disapproveReason.trim(),
         investigatorId: localStorage.getItem('legalUserId'),
       };
-      console.log('Sending disapproval request:', {
-        caseId,
-        payload,
-        endpoint: `/api/cases/${caseId}/updateCaseStatus`,
-      });
       const response = await fetch(`/api/cases/${caseId}/updateCaseStatus`, {
         method: 'PUT',
         headers: {
@@ -202,14 +418,11 @@ const LegalDashboard = () => {
         body: JSON.stringify(payload),
       });
 
-      console.log('Disapproval response status:', response.status);
       const responseText = await response.text();
-      console.log('Disapproval raw response:', responseText);
       let responseData;
       try {
         responseData = JSON.parse(responseText);
       } catch (jsonErr) {
-        console.error('Failed to parse disapproval response:', jsonErr.message, responseText);
         throw new Error('Invalid JSON response from server');
       }
 
@@ -231,391 +444,157 @@ const LegalDashboard = () => {
       setSelectedCaseId(null);
       await fetchCases();
     } catch (err) {
-      console.error('Disapproval error:', err.message, err.stack);
       toast.error(`Error: ${err.message}`);
     } finally {
       setLoading(false);
     }
   };
 
-  // useEffect now depends on memoized fetchCases
   useEffect(() => {
     fetchCases();
   }, [fetchCases]);
 
-  const statusColors = {
-    Active: '#3a7d44',
-    Pending: '#d9822b',
-    'Awaiting Approval': '#a67222',
-    Closed: '#375a7d',
-    Approved: '#2a9d8f',
-  };
-
-  const thStyle = {
-    padding: '6px 8px',
-    fontWeight: '700',
-    backgroundColor: '#e6f0f3',
-    color: '#333',
-    textAlign: 'left',
-    fontSize: '0.75rem',
-    borderBottom: '2px solid #ccc',
-    userSelect: 'none',
-    whiteSpace: 'nowrap',
-    maxWidth: '100px',
-  };
-
-  const tdStyle = {
-    padding: '4px 8px',
-    fontSize: '0.72rem',
-    color: '#444',
-    borderBottom: '1px solid #ddd',
-    verticalAlign: 'middle',
-    whiteSpace: 'nowrap',
-    maxWidth: '110px',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  };
-
-  const buttonBase = {
-    padding: '4px 10px',
-    borderRadius: '6px',
-    fontWeight: '600',
-    fontSize: '0.72rem',
-    cursor: 'pointer',
-    color: '#fff',
-    border: 'none',
-    userSelect: 'none',
-    boxShadow: '0 1px 3px rgba(0,0,0,0.15)',
-    transition: 'background-color 0.2s ease',
-    minWidth: 60,
-  };
-
-  const approveButtonStyle = {
-    ...buttonBase,
-    backgroundColor: '#3a7d44',
-  };
-
-  const disapproveButtonStyle = {
-    ...buttonBase,
-    backgroundColor: '#d33f3f',
-    marginLeft: 6,
-  };
-
-  const sidebarButtonStyle = (isActive, color) => ({
-    padding: '10px 0',
-    border: 'none',
-    borderRadius: '8px',
-    fontWeight: '700',
-    fontSize: '0.9rem',
-    cursor: 'pointer',
-    color: isActive ? '#fff' : '#555',
-    backgroundColor: isActive ? color : 'transparent',
-    boxShadow: isActive ? `0 3px 8px ${color}bb` : 'none',
-    transition: 'background-color 0.3s ease',
-    userSelect: 'none',
-  });
-
-  const linkStyle = {
-    color: '#3a7d44',
-    textDecoration: 'underline',
-    fontSize: '0.7rem',
-    whiteSpace: 'nowrap',
-  };
-
   return (
-    <div
-      style={{
-        height: '100vh',
-        display: 'flex',
-        fontFamily: "'Segoe UI', Tahoma, Geneva, Verdana, sans-serif",
-        backgroundColor: '#f8fafc',
-        color: '#333',
-      }}
-    >
-      {/* Sidebar */}
-      <aside
-        style={{
-          width: 220,
-          backgroundColor: '#dde7ea',
-          padding: '20px 15px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          boxShadow: '2px 0 8px rgba(0,0,0,0.1)',
-          userSelect: 'none',
-        }}
-      >
-        <div>
-          <h2
-            style={{
-              fontWeight: '700',
-              fontSize: '1.3rem',
-              marginBottom: 28,
-              letterSpacing: '0.1em',
-              color: '#2a4d69',
-              userSelect: 'none',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            Legal Dashboard
-          </h2>
-          <nav style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {['Pending', 'Awaiting Approval', 'Active', 'Closed', 'Approved'].map((status) => {
-              const isActive = activeCase === status;
-              return (
-                <button
-                  key={status}
-                  onClick={() => setActiveCase(status)}
-                  aria-pressed={isActive}
-                  style={sidebarButtonStyle(isActive, statusColors[status])}
-                  aria-label={`Filter ${status} cases`}
-                >
-                  {status}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <button
-          onClick={handleLogout}
-          style={{
-            backgroundColor: '#d33f3f',
-            border: 'none',
-            borderRadius: 12,
-            padding: '10px 0',
-            fontWeight: '700',
-            fontSize: '1rem',
-            cursor: 'pointer',
-            color: '#fff',
-            boxShadow: '0 5px 12px #d33f3fbb',
-            userSelect: 'none',
-          }}
-          aria-label="Logout button"
-        >
+    <Frame>
+      <TopBar>
+        <Title>Legal Dashboard</Title>
+        <LogoutButton onClick={handleLogout} aria-label="Log out">
           Logout
-        </button>
-      </aside>
-
-      {/* Main Content */}
-      <main
-        style={{
-          flex: 1,
-          padding: '20px 25px',
-          overflowY: 'auto',
-          backgroundColor: '#ffffff',
-          boxShadow: 'inset 0 0 12px rgba(0,0,0,0.04)',
-          borderRadius: '0 16px 16px 0',
-          fontSize: '0.8rem',
-        }}
-      >
+        </LogoutButton>
+      </TopBar>
+      <Nav>
+        {['Pending', 'Awaiting Approval', 'Active', 'Closed', 'Approved'].map((status) => (
+          <NavButton
+            key={status}
+            onClick={() => setActiveCase(status)}
+            active={activeCase === status}
+            aria-pressed={activeCase === status}
+            aria-label={`View ${status} cases`}
+          >
+            {status}
+          </NavButton>
+        ))}
+      </Nav>
+      <Main>
         {loading ? (
-          <p style={{ fontSize: '1rem', textAlign: 'center' }}>Loading cases...</p>
+          <Loading>Loading cases...</Loading>
         ) : error ? (
-          <p
-            style={{
-              color: '#d33f3f',
-              textAlign: 'center',
-              fontSize: '0.9rem',
-              fontWeight: '600',
-            }}
-          >
-            {error}
-          </p>
+          <Error role="alert">{error}</Error>
         ) : cases.length === 0 ? (
-          <p
-            style={{
-              fontSize: '0.9rem',
-              textAlign: 'center',
-              color: '#999',
-              fontStyle: 'italic',
-            }}
-          >
-            No cases found.
-          </p>
+          <Empty>No cases available.</Empty>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table
-              style={{
-                width: '100%',
-                borderCollapse: 'collapse',
-                minWidth: 900,
-                tableLayout: 'fixed',
-              }}
-              aria-label="Cases table"
-            >
+            <Table aria-label="Cases table">
               <thead>
                 <tr>
-                  <th style={{ ...thStyle, maxWidth: 80 }}>Case ID</th>
-                  <th style={{ ...thStyle, maxWidth: 120 }}>Offence</th>
-                  <th style={{ ...thStyle, maxWidth: 110 }}>Status</th>
-                  <th style={{ ...thStyle, maxWidth: 140 }}>Description</th>
-                  <th style={{ ...thStyle, maxWidth: 110 }}>Tasking Date</th>
-                  <th style={{ ...thStyle, maxWidth: 130 }}>Investigation Team</th>
-                  <th style={{ ...thStyle, maxWidth: 130 }}>Attachments</th>
-                  <th style={{ ...thStyle, maxWidth: 130 }}>Actions</th>
+                  <Th style={{ maxWidth: '80px' }}>Case ID</Th>
+                  <Th style={{ maxWidth: '120px' }}>Offence</Th>
+                  <Th style={{ maxWidth: '110px' }}>Status</Th>
+                  <Th style={{ maxWidth: '140px' }}>Description</Th>
+                  <Th style={{ maxWidth: '110px' }}>Tasking Date</Th>
+                  <Th style={{ maxWidth: '130px' }}>Investigation Team</Th>
+                  <Th style={{ maxWidth: '130px' }}>Attachments</Th>
+                  <Th style={{ maxWidth: '130px' }}>Actions</Th>
                 </tr>
               </thead>
               <tbody>
                 {[...cases]
                   .sort((a, b) => new Date(b.taskingDate) - new Date(a.taskingDate))
                   .map((c) => (
-                    <tr key={c._id} style={{ borderBottom: '1px solid #eee' }}>
-                      <td style={tdStyle} title={c.caseId}>
-                        {c.caseId}
-                      </td>
-                      <td style={tdStyle} title={c.offence}>
-                        {c.offence}
-                      </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          fontWeight: '700',
-                          color: statusColors[activeCase],
-                          textTransform: 'capitalize',
-                        }}
-                      >
+                    <tr key={c._id}>
+                      <Td title={c.caseId}>{c.caseId}</Td>
+                      <Td title={c.offence}>{c.offence}</Td>
+                      <Td style={{ fontWeight: '600', color: statusColors[activeCase] }}>
                         {c.status}
-                      </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={c.description || 'No description'}
-                      >
-                        {c.description || 'No description'}
-                      </td>
-                      <td style={tdStyle}>
-                        {new Date(c.taskingDate).toLocaleDateString(undefined, {
+                      </Td>
+                      <Td title={c.description || 'No description'}>
+                        {c.description || <em style={{ color: '#7f8c8d' }}>No description</em>}
+                      </Td>
+                      <Td>
+                        {new Date(c.taskingDate).toLocaleDateString('en-US', {
                           year: 'numeric',
                           month: 'short',
                           day: 'numeric',
                         })}
-                      </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={c.investigationTeam?.teamName || 'Not assigned'}
-                      >
-                        {c.investigationTeam?.teamName || 'Not assigned'}
-                      </td>
-                      <td
-                        style={{
-                          ...tdStyle,
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                      >
+                      </Td>
+                      <Td title={c.investigationTeam?.teamName || 'Not assigned'}>
+                        {c.investigationTeam?.teamName || (
+                          <em style={{ color: '#7f8c8d' }}>Not assigned</em>
+                        )}
+                      </Td>
+                      <Td>
                         {activeCase === 'Awaiting Approval' ? (
                           c.attachments && c.attachments.length > 0 ? (
-                            <div style={{ display: 'flex', flexDirection: 'column' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                               {c.attachments.map((attachment, i) => (
-                                <a
+                                <Link
                                   key={attachment._id || i}
                                   href={
                                     attachment.fileUrl ||
-                                    `${process.env.REACT_APP_BASE_URL || 'http://localhost:5000'}${attachment.filePath}`
+                                    `${process.env.REACT_APP_BASE_URL || 'http://localhost:5000'}${
+                                      attachment.filePath
+                                    }`
                                   }
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  style={linkStyle}
                                   title={attachment.fileName}
                                 >
                                   {attachment.fileName}
-                                </a>
+                                </Link>
                               ))}
                             </div>
                           ) : (
-                            <em style={{ color: '#999' }}>No attachments</em>
+                            <em style={{ color: '#7f8c8d' }}>No attachments</em>
                           )
                         ) : (
-                          <em style={{ color: '#999' }}>-</em>
+                          <em style={{ color: '#7f8c8d' }}>-</em>
                         )}
-                      </td>
-                      <td style={{ ...tdStyle, whiteSpace: 'nowrap' }}>
+                      </Td>
+                      <Td>
                         {c.status === 'Pending Legal Approval' && (
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <button
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <ActionButton
+                              bgColor="#2ecc71"
                               onClick={() => handleApprove(c._id)}
-                              style={approveButtonStyle}
                               aria-label={`Approve case ${c.caseId}`}
                             >
                               Approve
-                            </button>
-                            <button
+                            </ActionButton>
+                            <ActionButton
+                              bgColor="#e74c3c"
                               onClick={() => {
                                 setSelectedCaseId(c._id);
                                 setShowDisapproveModal(true);
                               }}
-                              style={disapproveButtonStyle}
                               aria-label={`Disapprove case ${c.caseId}`}
                             >
                               Disapprove
-                            </button>
+                            </ActionButton>
                           </div>
                         )}
-                      </td>
+                      </Td>
                     </tr>
                   ))}
               </tbody>
-            </table>
+            </Table>
           </div>
         )}
-      </main>
-
-      {/* Disapprove Modal */}
+      </Main>
       {showDisapproveModal && (
-        <div
+        <ModalOverlay
           role="dialog"
           aria-modal="true"
           aria-labelledby="disapprove-title"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.15)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1100,
-            padding: 16,
-          }}
           onClick={() => {
             setShowDisapproveModal(false);
             setDisapproveReason('');
             setSelectedCaseId(null);
           }}
         >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: '#fafafa',
-              borderRadius: 12,
-              padding: 24,
-              maxWidth: 480,
-              width: '100%',
-              boxShadow: '0 6px 15px rgba(0,0,0,0.12)',
-              display: 'flex',
-              flexDirection: 'column',
-            }}
-          >
-            <h3
-              id="disapprove-title"
-              style={{ marginBottom: 16, color: '#333', fontWeight: '700', fontSize: '1.1rem' }}
-            >
-              Disapprove Case
-            </h3>
-            <label htmlFor="disapproveReason" style={{ marginBottom: 4, color: '#555' }}>
-              Reason to disapprove (max 500 words):
-            </label>
-            <textarea
+          <ModalContent onClick={(e) => e.stopPropagation()}>
+            <ModalTitle id="disapprove-title">Disapprove Case</ModalTitle>
+            <Label htmlFor="disapproveReason">Reason to disapprove (max 500 words):</Label>
+            <Textarea
               id="disapproveReason"
               rows={6}
               value={disapproveReason}
@@ -623,78 +602,36 @@ const LegalDashboard = () => {
                 const words = e.target.value.trim().split(/\s+/);
                 if (words.length <= 500) setDisapproveReason(e.target.value);
               }}
-              style={{
-                padding: 10,
-                borderRadius: 8,
-                border: '1.5px solid #bbb',
-                fontSize: '0.9rem',
-                resize: 'vertical',
-                marginBottom: 8,
-                fontFamily: 'Segoe UI, Tahoma, Geneva, Verdana, sans-serif',
-              }}
               aria-describedby="wordCount"
               autoFocus
             />
-            <div
-              id="wordCount"
-              style={{
-                textAlign: 'right',
-                fontSize: '0.85rem',
-                color: '#666',
-                marginBottom: 16,
-                fontVariantNumeric: 'tabular-nums',
-              }}
-            >
+            <WordCount>
               {disapproveReason.trim().split(/\s+/).filter(Boolean).length} / 500 words
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-              <button
-                type="button"
+            </WordCount>
+            <ModalButtonContainer>
+              <ModalButton
+                cancel
                 onClick={() => {
                   setShowDisapproveModal(false);
                   setDisapproveReason('');
                   setSelectedCaseId(null);
                 }}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: '1.5px solid #999',
-                  background: 'transparent',
-                  cursor: 'pointer',
-                  fontWeight: '600',
-                  color: '#555',
-                }}
               >
                 Cancel
-              </button>
-              <button
-                type="button"
+              </ModalButton>
+              <ModalButton
                 onClick={() => handleDisapprove(selectedCaseId)}
                 disabled={!disapproveReason.trim()}
-                style={{
-                  padding: '8px 18px',
-                  borderRadius: 8,
-                  border: 'none',
-                  backgroundColor: disapproveReason.trim() ? '#d33f3f' : '#aaa',
-                  color: '#fff',
-                  cursor: disapproveReason.trim() ? 'pointer' : 'not-allowed',
-                  fontWeight: '600',
-                  boxShadow: disapproveReason.trim()
-                    ? '0 3px 8px rgba(211,63,63,0.6)'
-                    : 'none',
-                  transition: 'background-color 0.3s ease',
-                }}
                 aria-disabled={!disapproveReason.trim()}
               >
                 Disapprove
-              </button>
-            </div>
-          </div>
-        </div>
+              </ModalButton>
+            </ModalButtonContainer>
+          </ModalContent>
+        </ModalOverlay>
       )}
-
       <ToastContainer position="top-right" autoClose={3000} hideProgressBar />
-    </div>
+    </Frame>
   );
 };
 

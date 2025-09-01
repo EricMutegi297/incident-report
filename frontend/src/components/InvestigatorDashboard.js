@@ -1,19 +1,45 @@
-import React, { useEffect, useState, useCallback } from 'react';
+// eslint-disable-next-line no-unused-vars
+import { useEffect, useState, useCallback } from 'react';
+// eslint-disable-next-line no-unused-vars
 import { useNavigate } from 'react-router-dom';
+// eslint-disable-next-line no-unused-vars
 import styled from 'styled-components';
-import { format, parseISO } from 'date-fns';
+// eslint-disable-next-line no-unused-vars
+import { format } from 'date-fns';
+// eslint-disable-next-line no-unused-vars
 import PropTypes from 'prop-types';
+// eslint-disable-next-line no-unused-vars
 import { toast } from 'react-toastify';
 
+// eslint-disable-next-line no-unused-vars
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 // Styled Components
-const Container = styled.div`
-  padding: 2rem;
-  max-width: 1200px;
-  margin: 0 auto;
+// eslint-disable-next-line no-unused-vars
+const Frame = styled.div`
+  width: 1490px;
+  max-width: 1580px;
+  margin: 2rem auto;
+  padding: 1.5rem;
+  border: 5px solid #2c3e50;
+  border-radius: 12px;
+  background-color: #ecf0f1;
+  box-shadow: 0 6px 20px rgba(44, 62, 80, 0.25);
+  min-height: 400px;
+  display: flex;
+  flex-direction: column;
 `;
 
+// eslint-disable-next-line no-unused-vars
+const Container = styled.div`
+  padding: 2rem;
+  width: 1350px;
+  max-width: 1400px;
+  margin: 0 auto;
+  flex-grow: 1;
+`;
+
+// eslint-disable-next-line no-unused-vars
 const TopBar = styled.div`
   display: flex;
   justify-content: space-between;
@@ -21,17 +47,20 @@ const TopBar = styled.div`
   margin-bottom: 1rem;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Header = styled.h1`
   font-size: 2rem;
   margin-bottom: 0.5rem;
   color: #2c3e50;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const SubHeader = styled.p`
   font-size: 1rem;
   color: #7f8c8d;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const LogoutButton = styled.button`
   background-color: #e74c3c;
   color: #fff;
@@ -42,12 +71,14 @@ const LogoutButton = styled.button`
   font-size: 1rem;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Tabs = styled.div`
   display: flex;
   gap: 1rem;
   margin-bottom: 2rem;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const TabButton = styled.button`
   padding: 10px 20px;
   background-color: ${(props) => (props.active ? '#2c3e50' : '#2980b9')};
@@ -58,12 +89,15 @@ const TabButton = styled.button`
   font-size: 1rem;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Table = styled.table`
   width: 100%;
   border-collapse: collapse;
   background-color: #fff;
+  table-layout: auto;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Th = styled.th`
   border: 1px solid #ddd;
   padding: 12px;
@@ -72,21 +106,28 @@ const Th = styled.th`
   font-weight: 600;
   color: #2c3e50;
   vertical-align: top;
+  overflow-wrap: break-word;
+  max-width: 200px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Td = styled.td`
   border: 1px solid #ddd;
   padding: 12px;
   color: #34495e;
   vertical-align: top;
+  overflow-wrap: break-word;
+  max-width: 200px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Loading = styled.div`
   text-align: center;
   padding: 2rem;
   color: #7f8c8d;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Error = styled.div`
   color: #e74c3c;
   padding: 1rem;
@@ -96,6 +137,7 @@ const Error = styled.div`
   margin-bottom: 1rem;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Empty = styled.div`
   text-align: center;
   padding: 2rem;
@@ -103,6 +145,7 @@ const Empty = styled.div`
   font-style: italic;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const Textarea = styled.textarea`
   width: 100%;
   padding: 8px;
@@ -113,15 +156,18 @@ const Textarea = styled.textarea`
   min-height: 80px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const CommentList = styled.div`
-  max-height: 200px;
+  max-height: 300px;
   overflow-y: auto;
   margin-bottom: 1rem;
   padding: 10px;
   border: 1px solid #ddd;
   border-radius: 4px;
+  width: 100%;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const CommentItem = styled.div`
   padding: 8px;
   border-bottom: 1px solid #eee;
@@ -129,12 +175,14 @@ const CommentItem = styled.div`
   background-color: ${(props) => (props.isInvalid ? '#ffebee' : 'inherit')};
 `;
 
+// eslint-disable-next-line no-unused-vars
 const AttachmentList = styled.ul`
   list-style-type: disc;
   padding-left: 18px;
   margin: 0;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const AttachmentItem = styled.li`
   display: flex;
   justify-content: space-between;
@@ -142,6 +190,7 @@ const AttachmentItem = styled.li`
   margin-bottom: 4px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const ViewButton = styled.button`
   margin-left: 10px;
   background-color: #2ecc71;
@@ -153,6 +202,7 @@ const ViewButton = styled.button`
   padding: 2px 6px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const RemoveButton = styled.button`
   margin-left: 10px;
   background-color: #e74c3c;
@@ -164,6 +214,7 @@ const RemoveButton = styled.button`
   padding: 2px 6px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const ModalOverlay = styled.div`
   position: fixed;
   top: 0;
@@ -177,16 +228,21 @@ const ModalOverlay = styled.div`
   z-index: 1000;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const ModalContent = styled.div`
   background-color: #fff;
   padding: 2rem;
   border-radius: 8px;
-  width: ${(props) => (props.type === 'team' ? '500px' : props.type === 'attachment' ? '80%' : '400px')};
+  width: ${(props) => (props.type === 'team' ? '500px' : props.type === 'attachment' ? 'min(80vw, 1000px)' : '400px')};
+  max-width: 90vw;
   max-height: 80vh;
   overflow-y: auto;
   box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const ActionButton = styled.button`
   padding: 10px 16px;
   background-color: ${(props) => (props.active ? '#2c3e50' : '#2980b9')};
@@ -197,6 +253,7 @@ const ActionButton = styled.button`
   margin: 0 5px;
 `;
 
+// eslint-disable-next-line no-unused-vars
 const DateInput = styled.input`
   width: 100%;
   padding: 8px;
@@ -253,24 +310,6 @@ const CaseTable = ({
   uploadingCaseId,
   investigator,
 }) => {
-  const renderTeam = (team) => {
-    if (!team) return 'N/A';
-    if (view === 'all') {
-      return (
-        <button
-          onClick={() => onTeamClick(team)}
-          style={{ background: 'none', border: 'none', color: '#2980b9', cursor: 'pointer', textDecoration: 'underline' }}
-          aria-label={`View details for team ${team.teamName || 'Unnamed Team'}`}
-        >
-          {team.teamName || 'Unnamed Team'}
-        </button>
-      );
-    }
-    const ic = team.teamIC?.name || 'N/A';
-    const members = (team.members || []).map((m) => m.name).join(', ');
-    return `Team (IC: ${ic} | Members: ${members || 'None'})`;
-  };
-
   const isAssignedInvestigator = (c, investigator) => {
     if (!investigator || investigator.role === 'Co' || investigator.role === 'legal') return false;
     return (
@@ -308,11 +347,11 @@ const CaseTable = ({
       </thead>
       <tbody>
         {cases.map((c) => {
-          const isAuthorized = investigator && (
-            investigator.role === 'legal' ||
-            c.investigationTeam?.teamIC?._id === investigator._id ||
-            c.investigationTeam?.members?.some((m) => m._id === investigator._id)
-          );
+          const isAuthorized =
+            investigator &&
+            (investigator.role === 'legal' ||
+              c.investigationTeam?.teamIC?._id === investigator._id ||
+              c.investigationTeam?.members?.some((m) => m._id === investigator._id));
 
           return (
             <tr key={c._id}>
@@ -494,33 +533,44 @@ CaseTable.propTypes = {
   }),
 };
 
+// eslint-disable-next-line no-undef
 const InvestigatorDashboard = () => {
   const [view, setView] = useState('assigned');
   const [cases, setCases] = useState([]);
-  const [caseCache, setCaseCache] = useState({
-    assigned: [], history: [], all: [], approved: [], pendingOrders: [],
-  });
   const [investigator, setInvestigator] = useState(null);
+  // eslint-disable-next-line no-unused-vars
   const [modal, setModal] = useState({ type: null, data: null });
+  // eslint-disable-next-line no-unused-vars
   const [status, setStatus] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [remark, setRemark] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [newComment, setNewComment] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [orderDateTime, setOrderDateTime] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [modeOfTrial, setModeOfTrial] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [documentType, setDocumentType] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [documentFile, setDocumentFile] = useState(null);
+  // eslint-disable-next-line no-unused-vars
   const [validStatuses, setValidStatuses] = useState([]);
   const [loading, setLoading] = useState({ investigator: true, cases: true, statuses: true });
   const [error, setError] = useState(null);
+  // eslint-disable-next-line no-unused-vars
   const [uploadingCaseId, setUploadingCaseId] = useState(null);
+  // eslint-disable-next-line no-unused-vars
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
+  // eslint-disable-next-line no-unused-vars
   const validFileTypes = [
     'application/pdf',
     'application/msword',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   ];
+  // eslint-disable-next-line no-unused-vars
   const maxFileSize = 5 * 1024 * 1024; // 5MB
 
   const logout = () => {
@@ -609,7 +659,6 @@ const InvestigatorDashboard = () => {
         view === 'pendingOrders'
           ? data.filter((c) => c.orderDateTime && !isNaN(new Date(c.orderDateTime).getTime()) && c.status === 'Served')
           : data;
-      setCaseCache((prev) => ({ ...prev, [view]: filteredData }));
       setCases(filteredData);
     } catch (err) {
       setError('Failed to fetch cases: ' + err.message);
@@ -649,7 +698,6 @@ const InvestigatorDashboard = () => {
         setError(data.message || 'Failed to upload attachments');
         toast.error(data.message || 'Failed to upload attachments');
       } else {
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         toast.success('Attachments uploaded successfully.');
         fetchCases();
       }
@@ -681,7 +729,6 @@ const InvestigatorDashboard = () => {
         setError(data.message || 'Failed to remove attachment');
         toast.error(data.message || 'Failed to remove attachment');
       } else {
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         toast.success('Attachment removed successfully.');
         fetchCases();
       }
@@ -767,7 +814,6 @@ const InvestigatorDashboard = () => {
         setModal({ type: null, data: null });
         setStatus('');
         setRemark('');
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         fetchCases();
         toast.success(
           status === 'Pending Legal Approval'
@@ -807,7 +853,6 @@ const InvestigatorDashboard = () => {
       });
       const data = await res.json();
       if (res.ok) {
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         fetchCases();
         toast.success(`Case ${caseData.caseId} marked as Served successfully.`);
       } else {
@@ -848,7 +893,6 @@ const InvestigatorDashboard = () => {
       const data = await res.json();
       if (res.ok) {
         setNewComment('');
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         toast.success('Comment added successfully.');
         fetchCases();
       } else {
@@ -890,7 +934,6 @@ const InvestigatorDashboard = () => {
       if (res.ok) {
         setModal({ type: null, data: null });
         setOrderDateTime('');
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         fetchCases();
         toast.success(`Order date for case ${modal.data.caseId} updated successfully.`);
       } else {
@@ -954,7 +997,6 @@ const InvestigatorDashboard = () => {
         setModeOfTrial('');
         setDocumentType('');
         setDocumentFile(null);
-        setCaseCache((prev) => ({ ...prev, [view]: [] }));
         fetchCases();
         toast.success(`Case ${modal.data.caseId} closed successfully with ${modeOfTrial} and ${documentType}.`);
       } else {
@@ -1224,7 +1266,7 @@ const InvestigatorDashboard = () => {
                   value={documentType}
                   onChange={(e) => {
                     setDocumentType(e.target.value);
-                    setDocumentFile(null); // Reset file when document type changes
+                    setDocumentFile(null);
                   }}
                   style={{ marginBottom: '1rem', width: '100%', padding: '8px' }}
                   aria-label="Select document type"
@@ -1270,45 +1312,47 @@ const InvestigatorDashboard = () => {
   };
 
   return (
-    <Container>
-      <TopBar>
-        <div>
-          <Header>Investigator Dashboard</Header>
-          {investigator?.name && <SubHeader>Welcome, {investigator.name}</SubHeader>}
-        </div>
-        <LogoutButton onClick={logout} aria-label="Log out">Logout</LogoutButton>
-      </TopBar>
+    <Frame>
+      <Container>
+        <TopBar>
+          <div>
+            <Header>Investigator Dashboard</Header>
+            {investigator?.name && <SubHeader>Welcome, {investigator.name}</SubHeader>}
+          </div>
+          <LogoutButton onClick={logout} aria-label="Log out">Logout</LogoutButton>
+        </TopBar>
 
-      <ViewTabs view={view} setView={setView} count={cases.length} />
+        <ViewTabs view={view} setView={setView} count={cases.length} />
 
-      {error && (
-        <Error role="alert" tabIndex={0}>{error}</Error>
-      )}
+        {error && (
+          <Error role="alert" tabIndex={0}>{error}</Error>
+        )}
 
-      {loading.investigator || loading.cases ? (
-        <Loading>Loading...</Loading>
-      ) : cases.length === 0 ? (
-        <Empty>No cases available.</Empty>
-      ) : (
-        <CaseTable
-          cases={cases}
-          view={view}
-          onTeamClick={(team) => openModal('team', team)}
-          onUpdateClick={(c) => openModal('status', c)}
-          onCommentsClick={(c) => openModal('comments', c)}
-          onUploadAttachments={handleUploadAttachments}
-          onRemoveAttachment={handleRemoveAttachment}
-          onViewAttachment={handleViewAttachment}
-          onServeClick={handleServeClick}
-          onSetOrderDate={(c) => openModal('setOrderDate', c)}
-          onCloseCase={(c) => openModal('closeCase', c)}
-          uploadingCaseId={uploadingCaseId}
-          investigator={investigator}
-        />
-      )}
+        {loading.investigator || loading.cases ? (
+          <Loading>Loading...</Loading>
+        ) : cases.length === 0 ? (
+          <Empty>No cases available.</Empty>
+        ) : (
+          <CaseTable
+            cases={cases}
+            view={view}
+            onTeamClick={(team) => openModal('team', team)}
+            onUpdateClick={(c) => openModal('status', c)}
+            onCommentsClick={(c) => openModal('comments', c)}
+            onUploadAttachments={handleUploadAttachments}
+            onRemoveAttachment={handleRemoveAttachment}
+            onViewAttachment={handleViewAttachment}
+            onServeClick={handleServeClick}
+            onSetOrderDate={(c) => openModal('setOrderDate', c)}
+            onCloseCase={(c) => openModal('closeCase', c)}
+            uploadingCaseId={uploadingCaseId}
+            investigator={investigator}
+          />
+        )}
 
-      {renderModal()}
-    </Container>
+        {renderModal()}
+      </Container>
+    </Frame>
   );
 };
 
